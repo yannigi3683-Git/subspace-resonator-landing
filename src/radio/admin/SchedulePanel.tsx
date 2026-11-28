@@ -247,7 +247,8 @@ export default function SchedulePanel({ schedule, getNow = Date.now, deviceZone,
         )}
         {files && !isPast && !confirming && (
           <ShowFilesRow show={s} shows={shows} lib={files.lib} durable={files.durable} onPhone={files.onPhone}
-            onNeon={(neon_mode) => schedule.update(s.id, { neon_mode })} />
+            onNeon={(neon_mode) => schedule.update(s.id, { neon_mode })}
+            onRepeat={(repeat_until) => schedule.update(s.id, { repeat_until })} zone={zone} />
         )}
       </div>
     );

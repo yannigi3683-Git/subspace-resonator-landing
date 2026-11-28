@@ -38,6 +38,10 @@ create index if not exists scheduled_shows_starts_idx on scheduled_shows (starts
 -- SCHEDULE RUNNER (Release 2): what the neon line shows during an automatic show.
 alter table scheduled_shows add column if not exists neon_mode text not null default 'tracks'
   check (neon_mode in ('tracks', 'title'));
+-- REPEAT (owner, 2026-11-28): null = play the files once; a time = loop them and end the show then.
+-- No check against starts_at on purpose: moving a show's start later must not make its save fail.
+-- The console refuses an END AT before the start, and the runner plays such a show once.
+alter table scheduled_shows add column if not exists repeat_until timestamptz;
 
 -- 2b. SCHEDULE RUNNER status (singleton). The armed console holds a lease (a random id made per
 -- tab, held only in memory) and beats every minute; the host's phone reads it. Writes go only

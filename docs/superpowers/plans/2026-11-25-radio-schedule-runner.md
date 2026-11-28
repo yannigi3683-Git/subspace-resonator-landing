@@ -71,11 +71,19 @@
   - As built: React 19 takes `ref` as a plain prop, so no `forwardRef`. Handle: `goLiveAuto({ title, neonMode })`, `loadAndPlay(tracks)`, `setExpect(id)`, `reconnect()`, `endAuto(id)`, `refreshToken()`. `handleGoLive` and `handleEnd` became thin wrappers over `startBroadcast(opts)` / `endBroadcast(expect?)`, so the manual paths are the same code with the old arguments. `expectRef` is `'off'` only for the runner's GO LIVE, is dropped at `onSessionReady` (a reconnect must not demand off-air), and carries the id the runner sets with `setExpect` for every later reconnect, FSM retries included. Neon: TRACK NAMES = now-playing mode `always`, SHOW TITLE = `off` (the neon then shows the live title); the host's own mode is restored at END. Display names live in a `WeakMap<File, string>` (`nameOf`), not in `LocalDeck`. **`publisher.ts` (frozen path) changed by 11 lines:** `connect(stream, title, expect?)` adds `expect` to the body only when given (a test locks the old body's exact keys), and a 409 closes the connection and calls `onFatal` instead of retrying; only a request with `expect` can get 409. No RTC, ICE, bitrate or jitter-buffer change. **Open, owner device test (V-A1, V-A9):** `goLiveAuto` builds the `AudioContext` from a timer, not a click. Chrome allows that after the ARM click (sticky activation); iOS Safari may not.
 - [x] **5.3 Diff gate** (2026-11-28: every removed line is the import, the signature, the `expect` argument, the GO LIVE/END parameterization or the name lookup; all 56 pre-existing panel tests pass unchanged): `git diff master -- src/radio/admin/GoLivePanel.tsx` may touch only the handle, the queue-finished callback line, the file-error skip branch, the `expect` field passed to the publisher request, the token refresh and the display-name lookup. All existing `GoLivePanel` tests pass unchanged. **5.4** Commit.
 
+## Task 5b: REPEAT per show (spec A0e, owner 2026-11-28) - done 2026-11-28
+
+- [x] `scheduled_shows.repeat_until` (schema + delta; tested on scratch Postgres 16, twice, on the master schema). `useSchedule` reads it with the same missing-column fallback as `neon_mode`.
+- [x] `scheduleRunner.ts`: `loadAndPlay` carries `repeat`; new `setRepeat` action when REPEAT changes mid-show; ends at `repeat_until` with no hard END; END AT re-read from the show list every tick on air; MISSED if END AT passes before the start; overrun counts the loop. 9 tests.
+- [x] `GoLiveHandle.loadAndPlay(tracks, { repeat })` and `setRepeat(on)`. 1 test.
+- [x] FILES editor: PLAYBACK (PLAY ONCE / REPEAT), END AT under REPEAT (device time, refused if not after the start), "Repeats until ... on air", an amber note when END AT cuts the set before one full pass. Design-critic fixes applied (320 px field, grouping, copy). 7 tests.
+- [ ] Task 6 adds the same switch to the ARM bar for the next show.
+
 ## Task 6: `useScheduleRunner` + SCHEDULE RUNNER bar
 
 - [ ] **6.0** The scheduler tick and heartbeat run in a dedicated Web Worker (timers in a hidden page are throttled); the page only executes what the worker asks for. Uses `useServerClock`.
 - [ ] **6.1 Failing tests** (fake timers, mocked handle, worker and client): ARM claims the lease with a per-tab id and creates/resumes a test audio context inside the click (3 s timeout, closed afterwards); preflight reads the station row fresh; an armed wake lock uses its own ref and survives END; a second console cannot arm; heartbeat every 60 s; wake lock requested while armed and visible, re-requested on `visibilitychange`; the machine's decisions reach the handle in order; any thrown error is caught and reported (the console never crashes); DISARM releases the lease; page unload releases it best-effort.
-- [ ] **6.2** Bar UI on every tab: OFF + ARM, red "next show has files but SCHEDULE RUNNER is off", ARMED line with next show and check age, STARTING / ON AIR / FAILED with reason, DISARM. Inside its own error boundary.
+- [ ] **6.2** Bar UI on every tab: the next show's REPEAT (PLAY ONCE / REPEAT + END AT, writing `repeat_until`, A0e), OFF + ARM, red "next show has files but SCHEDULE RUNNER is off", ARMED line with next show and check age, STARTING / ON AIR / FAILED with reason, DISARM. Inside its own error boundary.
 - [ ] **6.3** Commit.
 
 ## Task 7: phone status line
@@ -105,7 +113,7 @@ All tests use `TEST` shows at hours with no real show within 6 h. **The preview 
 - [ ] **V-A5** Chrome restart: files still present (persistent storage), console asks for sign-in, bar shows OFF.
 - [ ] **V-A6** Mid-show network cut of 40 s: reconnects to the same broadcast, track not restarted, chat kept. Two shows 15 s apart: the restreamer logs an END and a new GO LIVE, not a restart.
 - [ ] **V-A7** Phone line correct in all of the above.
-- [ ] **V-A9** Phone as the runner (A0d): one TEST show from the phone with Chrome in front, screen left alone (does the wake lock keep it on?); then repeat with the screen locked, with Chrome in the background, and with battery saver on. Record each; the phone warning's wording follows the result.
+- [ ] **V-A9** Phone as the runner (A0d; the owner's phone is **Android, Chrome**, so the iPhone audio-start doubt does not apply): one TEST show from the phone with Chrome in front, screen left alone (does the wake lock keep it on?); then repeat with the screen locked, with Chrome in the background, and with battery saver on. Record each; the phone warning's wording follows the result.
 - [ ] **V-A8** Merge, `npm run check:api`, bundle hash changed.
 
 ## Effort

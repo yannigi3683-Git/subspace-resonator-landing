@@ -81,7 +81,8 @@ interface Props {
 // transport logic (spec cycle A4.1).
 export interface GoLiveHandle {
   goLiveAuto(opts: { title: string; neonMode: NeonMode }): Promise<void>;
-  loadAndPlay(tracks: Array<{ file: File; name: string }>): void;
+  loadAndPlay(tracks: Array<{ file: File; name: string }>, opts?: { repeat?: boolean }): void;
+  setRepeat(on: boolean): void;
   setExpect(broadcastId: string | null): void;
   reconnect(): boolean;
   endAuto(broadcastId: string): Promise<{ ok: boolean; busy: boolean }>;
@@ -749,18 +750,24 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       // No deck playback: the files load at the start time (spec cycle A6, S1 and S4).
       await startBroadcast({ title: showTitle, useDevice: false, playDeck: false, expect: 'off' });
     },
-    loadAndPlay(tracks) {
+    loadAndPlay(tracks, opts) {
       abortCrossfade();
       const deck = deckRef.current;
       deck.clear();
       deck.add(tracks.map((t) => t.file));
       for (const t of tracks) runnerNamesRef.current.set(t.file, t.name);
-      deck.setRepeat(false);
-      setRepeatAll(false);
+      // REPEAT is the show's own setting (owner, 2026-11-28), never whatever the deck was left on.
+      const repeat = !!opts?.repeat;
+      deck.setRepeat(repeat);
+      setRepeatAll(repeat);
       setQueue([...deck.state.queue]);
       runnerDeckRef.current = true;
       queueFinishedRef.current = false;
       loadAndPlayCurrent(true);
+    },
+    setRepeat(on) {
+      deckRef.current.setRepeat(on);
+      setRepeatAll(on);
     },
     setExpect(broadcastId) {
       expectRef.current = broadcastId;

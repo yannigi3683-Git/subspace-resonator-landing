@@ -2,15 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { GRACE_MS, type NeonMode, type Show } from '../scheduleRules';
 
-export type ShowPatch = { title?: string; starts_at?: string; neon_mode?: NeonMode };
+export type ShowPatch = { title?: string; starts_at?: string; neon_mode?: NeonMode; repeat_until?: string | null };
 
 const RESYNC_MS = 60_000;
 const PAST_SHOWN = 5;
 const BASE_COLUMNS = 'id, title, starts_at, aired_at';
-// neon_mode arrives with the Release 2 database change. Until that is applied, asking for it fails
+// neon_mode and repeat_until arrive with the Release 2 database change. Until that is applied, asking for it fails
 // the whole read, so fall back to the Release 1 columns rather than lose the schedule.
-const COLUMNS = `${BASE_COLUMNS}, neon_mode`;
-const missingNeon = (r: Rows) => !!r.error && /neon_mode/.test(r.error.message);
+const COLUMNS = `${BASE_COLUMNS}, neon_mode, repeat_until`;
+const missingNeon = (r: Rows) => !!r.error && /neon_mode|repeat_until/.test(r.error.message);
 const READ_FAILED = 'Could not load the schedule. Retrying every minute.';
 const REFUSED = 'The server refused the change: your host sign-in may have expired. Reload the console and sign in again.';
 

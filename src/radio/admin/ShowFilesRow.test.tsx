@@ -28,10 +28,12 @@ const persisted = (ok: boolean, usage = 812 * 1024 * 1024) =>
 function setup(over: Partial<Parameters<typeof ShowFilesRow>[0]> = {}) {
   const lib = over.lib ?? makeLib(persisted(true));
   const onNeon = vi.fn(async () => true);
+  const onRepeat = vi.fn(async () => true);
   const utils = render(
-    <ShowFilesRow show={SHOW} shows={[SHOW, NEXT]} lib={lib} durable onPhone={false} onNeon={onNeon} {...over} />,
+    <ShowFilesRow show={SHOW} shows={[SHOW, NEXT]} lib={lib} durable onPhone={false} onNeon={onNeon}
+      onRepeat={onRepeat} zone="Asia/Jerusalem" {...over} />,
   );
-  return { lib, onNeon, ...utils };
+  return { lib, onNeon, onRepeat, ...utils };
 }
 const open = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /^FILES/ }));
@@ -202,5 +204,65 @@ describe('ShowFilesRow, editor', () => {
       expect(b.className).toMatch(/min-h-\[44px\]|w-11 h-11/);
     }
     expect(container.textContent).not.toContain('—');
+  });
+});
+
+// REPEAT (owner, 2026-11-28): per show, with the time the loop ends.
+describe('ShowFilesRow, REPEAT', () => {
+  const HOUR = 60 * MIN;
+  const withFiles = async (show: Show = SHOW) => {
+    const lib = makeLib();
+    await lib.add('u1', [mp3('a_1800.mp3'), mp3('b_600.mp3')]);
+    const out = setup({ lib, show });
+    await open();
+    return out;
+  };
+
+  it('is off by default, and switching it on sets END AT one hour after the start', async () => {
+    const { onRepeat } = await withFiles();
+    expect(await screen.findByRole('button', { name: 'PLAY ONCE' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'REPEAT' }));
+    expect(onRepeat).toHaveBeenCalledWith(iso(PSY + HOUR));
+  });
+
+  it('shows END AT in device time and how long it loops', async () => {
+    await withFiles({ ...SHOW, repeat_until: iso(PSY + 3 * HOUR) });
+    expect(await screen.findByLabelText('END AT')).toHaveValue('2026-11-30T01:00');
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent?.replace(/\s+/g, ' ').trim() === 'Repeats until 01:00 Israel · 3:00:00 on air')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'REPEAT' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('saves a changed END AT when the field is left', async () => {
+    const { onRepeat } = await withFiles({ ...SHOW, repeat_until: iso(PSY + 3 * HOUR) });
+    const field = await screen.findByLabelText('END AT');
+    fireEvent.change(field, { target: { value: '2026-11-30T02:30' } });
+    fireEvent.blur(field);
+    expect(onRepeat).toHaveBeenCalledWith(iso(PSY + 4.5 * HOUR));
+  });
+
+  it('refuses an END AT that is not after the start', async () => {
+    const { onRepeat } = await withFiles({ ...SHOW, repeat_until: iso(PSY + 3 * HOUR) });
+    const field = await screen.findByLabelText('END AT');
+    fireEvent.change(field, { target: { value: '2026-11-29T21:00' } });
+    fireEvent.blur(field);
+    expect(screen.getByText('END AT must be after the show starts.')).toBeInTheDocument();
+    expect(onRepeat).not.toHaveBeenCalled();
+  });
+
+  it('PLAY ONCE clears it', async () => {
+    const { onRepeat } = await withFiles({ ...SHOW, repeat_until: iso(PSY + 3 * HOUR) });
+    fireEvent.click(await screen.findByRole('button', { name: 'PLAY ONCE' }));
+    expect(onRepeat).toHaveBeenCalledWith(null);
+  });
+
+  it('says the set is cut, not repeated, when END AT comes before the files finish', async () => {
+    await withFiles({ ...SHOW, repeat_until: iso(PSY + 20 * MIN) });
+    expect(await screen.findByText((_, el) => el?.tagName === 'P' && /^Ends at 22:20 Israel, before the files finish: the set is cut at 20:00\.$/.test(el.textContent ?? ''))).toBeInTheDocument();
+    expect(screen.queryByText(/^Repeats until/)).toBeNull();
+  });
+
+  it('warns when the loop runs into the next show', async () => {
+    await withFiles({ ...SHOW, repeat_until: iso(PSY + 2 * HOUR) });
+    expect(await screen.findByText('Runs 60 min into Goa Classics 1998. That show will start when this one ends.')).toBeInTheDocument();
   });
 });

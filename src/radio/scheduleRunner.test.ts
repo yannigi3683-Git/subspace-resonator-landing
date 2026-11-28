@@ -100,7 +100,7 @@ describe('scheduleRunner: the normal show', () => {
     expect(types(before.actions)).not.toContain('loadAndPlay');
     expect(before.state.phase).toBe('on_air');
     const { state, actions } = onAir();
-    expect(last(actions)).toEqual({ type: 'loadAndPlay', showId: 'a' });
+    expect(last(actions)).toEqual({ type: 'loadAndPlay', showId: 'a', repeat: false });
     expect(state.ownBroadcast).toBe('B1');
   });
 
@@ -417,5 +417,106 @@ describe('scheduleRunner: never throws', () => {
     expect(() => stepRunner(initialRunner(), { type: 'what' } as unknown as RunnerEvent, c)).not.toThrow();
     expect(() => stepRunner(initialRunner(), { type: 'tick' }, null as unknown as RunnerCtx)).not.toThrow();
     expect(stepRunner(junk, { type: 'tick' }, c).actions).toEqual([]);
+  });
+});
+
+// REPEAT (owner, 2026-11-28): a show with repeat_until loops its files and ends at that time.
+describe('scheduleRunner: REPEAT', () => {
+  const UNTIL = T + 3 * 60 * MIN;
+  const rep = (over: Partial<RunnerShow> = {}) => ({ shows: [show('a', T, { repeat_until: iso(UNTIL), ...over })] });
+  function onAirRepeat(extra: Partial<RunnerShow> = {}) {
+    const c = rep(extra);
+    return drive([
+      [{ type: 'arm' }, { now: T - 60 * MIN, ...c }],
+      tick(T - PREFLIGHT_LEAD_MS, c),
+      [{ type: 'preflightResult', ok: true }, { now: T - PREFLIGHT_LEAD_MS, ...c }],
+      tick(T - START_LEAD_MS, c),
+      [{ type: 'goLiveResult', ok: true, broadcastId: 'B1' }, { now: T - START_LEAD_MS + 2000, station: liveAs('B1'), connection: 'live', ...c }],
+      tick(T, { station: liveAs('B1'), connection: 'live', ...c }),
+    ]);
+  }
+  const live = (over: Partial<RunnerCtx> = {}) => ({ station: liveAs('B1'), connection: 'live' as const, ...rep(), ...over });
+
+  it('loads the deck with REPEAT on', () => {
+    const { actions } = onAirRepeat();
+    expect(last(actions)).toEqual({ type: 'loadAndPlay', showId: 'a', repeat: true });
+  });
+
+  it('a show without repeat_until loads with REPEAT off', () => {
+    const { actions } = onAir();
+    expect(last(actions)).toEqual({ type: 'loadAndPlay', showId: 'a', repeat: false });
+  });
+
+  it('runs past the files\' length with no hard END, and ends at repeat_until', () => {
+    const { state } = onAirRepeat();
+    let out = stepRunner(state, { type: 'tick' }, ctx({ now: T + 40 * MIN + HARD_END_MARGIN_MS + MIN, ...live() }));
+    expect(out.actions).toEqual([]);
+    out = stepRunner(out.state, { type: 'tick' }, ctx({ now: UNTIL - 1000, ...live() }));
+    expect(out.actions).toEqual([]);
+    out = stepRunner(out.state, { type: 'tick' }, ctx({ now: UNTIL, ...live() }));
+    expect(out.actions).toEqual([{ type: 'end', expect: 'B1' }]);
+    expect(out.state.phase).toBe('ending');
+  });
+
+  it('follows an END AT changed during the show (say from the phone)', () => {
+    const { state } = onAirRepeat();
+    const later = T + 4 * 60 * MIN;
+    let out = stepRunner(state, { type: 'tick' }, ctx({ now: UNTIL, ...live(rep({ repeat_until: iso(later) })) }));
+    expect(out.actions).toEqual([]);
+    out = stepRunner(out.state, { type: 'tick' }, ctx({ now: later, ...live(rep({ repeat_until: iso(later) })) }));
+    expect(out.actions).toEqual([{ type: 'end', expect: 'B1' }]);
+  });
+
+  it('passes REPEAT switched off or on during the show to the deck, once', () => {
+    const { state } = onAirRepeat();
+    const off = live({ shows: [show('a', T, { repeat_until: null })] });
+    let out = stepRunner(state, { type: 'tick' }, ctx({ now: T + 5 * MIN, ...off }));
+    expect(out.actions).toEqual([{ type: 'setRepeat', on: false }]);
+    out = stepRunner(out.state, { type: 'tick' }, ctx({ now: T + 6 * MIN, ...off }));
+    expect(out.actions).toEqual([]);
+  });
+
+  it('switched off mid-show, it ends like a normal show once the queue finishes', () => {
+    const { state } = onAirRepeat();
+    const off = live({ shows: [show('a', T, { repeat_until: null })] });
+    let out = stepRunner(state, { type: 'tick' }, ctx({ now: T + 5 * MIN, ...off }));
+    out = stepRunner(out.state, { type: 'queueFinished' }, ctx({ now: T + 50 * MIN, ...off }));
+    out = stepRunner(out.state, { type: 'tick' }, ctx({ now: T + 50 * MIN + END_DELAY_MS, ...off }));
+    expect(out.actions).toEqual([{ type: 'end', expect: 'B1' }]);
+  });
+
+  it('treats an END AT that is not after the start as play once', () => {
+    const { actions } = onAirRepeat({ repeat_until: iso(T - MIN) });
+    expect(last(actions)).toEqual({ type: 'loadAndPlay', showId: 'a', repeat: false });
+  });
+
+  it('never starts a repeating show whose END AT has already passed: it is MISSED', () => {
+    const c = rep({ repeat_until: iso(T + 10 * MIN) });
+    const { state, actions } = drive([
+      [{ type: 'arm' }, { now: T - 60 * MIN, ...c }],
+      tick(T - PREFLIGHT_LEAD_MS, c),
+      [{ type: 'preflightResult', ok: false, reason: 'Network down' }, { now: T - PREFLIGHT_LEAD_MS, ...c }],
+      tick(T + 9 * MIN, c),
+      [{ type: 'preflightResult', ok: true }, { now: T + 10 * MIN, ...c }],
+      tick(T + 10 * MIN, c),
+    ]);
+    expect(types(actions)).not.toContain('goLive');
+    expect(state.outcomes.a).toBe('missed');
+  });
+
+  it('an overrun into the next show counts the loop, not the files', () => {
+    const c = { shows: [show('a', T, { repeat_until: iso(UNTIL) }), show('b', T + 60 * MIN)], files: { a: files(3, 40), b: files(2, 30) } };
+    const { state } = drive([
+      [{ type: 'arm' }, { now: T - 60 * MIN, ...c }],
+      tick(T - PREFLIGHT_LEAD_MS, c),
+      [{ type: 'preflightResult', ok: true }, { now: T - PREFLIGHT_LEAD_MS, ...c }],
+      tick(T - START_LEAD_MS, c),
+      [{ type: 'goLiveResult', ok: true, broadcastId: 'B1' }, { now: T - START_LEAD_MS + 2000, station: liveAs('B1'), connection: 'live', ...c }],
+      tick(T, { station: liveAs('B1'), connection: 'live', ...c }),
+      tick(UNTIL, { station: liveAs('B1'), connection: 'live', ...c }),
+      tick(UNTIL + 1000, { station: OFF, ...c }),
+    ]);
+    expect(state.outcomes.b).toBeUndefined();
+    expect(nextRunnerShow(state, ctx({ now: UNTIL + 2000, ...c }))?.id).toBe('b');
   });
 });

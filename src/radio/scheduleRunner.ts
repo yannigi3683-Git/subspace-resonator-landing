@@ -32,6 +32,9 @@ export interface RunnerShow {
   starts_at: string;
   aired_at?: string | null;
   neon_mode?: 'tracks' | 'title';
+  // REPEAT: loop the files and end the show at this time. Absent, null, unreadable or not after
+  // the start: play the files once.
+  repeat_until?: string | null;
 }
 
 export interface ShowFilesInfo {
@@ -60,7 +63,8 @@ export type RunnerEvent =
 export type RunnerAction =
   | { type: 'preflight'; showId: string }
   | { type: 'goLive'; showId: string; title: string; neonMode: 'tracks' | 'title'; expect: string }
-  | { type: 'loadAndPlay'; showId: string }
+  | { type: 'loadAndPlay'; showId: string; repeat: boolean }
+  | { type: 'setRepeat'; on: boolean }
   | { type: 'skipFile' }
   | { type: 'reconnect' }
   | { type: 'end'; expect: string };
@@ -75,6 +79,10 @@ export interface RunnerState {
   showTitle: string;
   neonMode: 'tracks' | 'title';
   showTotalMs: number;
+  // REPEAT end time, or null to play the files once. Re-read from the show list every tick on air,
+  // so an END AT moved during the show (from the phone, say) is followed.
+  showRepeatUntil: number | null;
+  deckRepeat: boolean;
   ownBroadcast: string | null;
   preflightOk: boolean;
   failure: string | null;
@@ -94,10 +102,10 @@ export interface RunnerState {
 
 const PHASES: RunnerPhase[] = ['off', 'armed', 'preflight', 'starting', 'on_air', 'ending'];
 
-const CURRENT_SHOW: Pick<RunnerState, 'showId' | 'showStart' | 'showTitle' | 'neonMode' | 'showTotalMs' | 'ownBroadcast'
+const CURRENT_SHOW: Pick<RunnerState, 'showId' | 'showStart' | 'showTitle' | 'neonMode' | 'showTotalMs' | 'showRepeatUntil' | 'deckRepeat' | 'ownBroadcast'
   | 'preflightOk' | 'failure' | 'lastPreflightAt' | 'lastAttemptAt' | 'awaitingGoLive' | 'wentLiveAt' | 'deckStartedAt'
   | 'finishedAt' | 'endIssuedAt' | 'notMineSince' | 'lastReconnectAt'> = {
-  showId: null, showStart: null, showTitle: '', neonMode: 'tracks', showTotalMs: 0, ownBroadcast: null,
+  showId: null, showStart: null, showTitle: '', neonMode: 'tracks', showTotalMs: 0, showRepeatUntil: null, deckRepeat: false, ownBroadcast: null,
   preflightOk: false, failure: null, lastPreflightAt: null, lastAttemptAt: null, awaitingGoLive: false,
   wentLiveAt: null, deckStartedAt: null, finishedAt: null, endIssuedAt: null, notMineSince: null, lastReconnectAt: null,
 };
@@ -109,6 +117,11 @@ export function initialRunner(): RunnerState {
 type Out = { state: RunnerState; actions: RunnerAction[] };
 
 const startOf = (s: RunnerShow): number => Date.parse(s.starts_at);
+
+function repeatUntilOf(s: RunnerShow | undefined, start: number): number | null {
+  const until = s?.repeat_until ? Date.parse(s.repeat_until) : NaN;
+  return Number.isFinite(until) && until > start ? until : null;
+}
 
 function usable(s: unknown): s is RunnerShow {
   if (!s || typeof s !== 'object') return false;
@@ -188,11 +201,14 @@ function tickOnce(state: RunnerState, ctx: RunnerCtx): Out {
     case 'armed': {
       const show = nextRunnerShow(state, ctx);
       if (!show || now < startOf(show) - PREFLIGHT_LEAD_MS) return { state, actions: [] };
+      const until = repeatUntilOf(show, startOf(show));
       return {
         state: {
           ...state, ...CURRENT_SHOW, phase: 'preflight', showId: show.id, showStart: startOf(show),
           showTitle: show.title ?? '', neonMode: show.neon_mode === 'title' ? 'title' : 'tracks',
-          showTotalMs: ctx.files?.[show.id]?.totalMs ?? 0, lastPreflightAt: now,
+          // A repeating show lasts until its END AT; that is what an overrun into the next show counts.
+          showTotalMs: until !== null ? until - startOf(show) : ctx.files?.[show.id]?.totalMs ?? 0,
+          showRepeatUntil: until, lastPreflightAt: now,
         },
         actions: [{ type: 'preflight', showId: show.id }],
       };
@@ -201,6 +217,7 @@ function tickOnce(state: RunnerState, ctx: RunnerCtx): Out {
     case 'preflight':
     case 'starting': {
       if (state.showStart === null || now >= deadline(state.showStart, state)) return missed(state, ctx);
+      if (state.showRepeatUntil !== null && now >= state.showRepeatUntil) return missed(state, ctx);
       if (state.phase === 'starting' && state.awaitingGoLive && state.lastAttemptAt !== null && now - state.lastAttemptAt < RETRY_MS) {
         return { state, actions: [] };
       }
@@ -225,15 +242,26 @@ function tickOnce(state: RunnerState, ctx: RunnerCtx): Out {
       }
       const actions: RunnerAction[] = [];
       let next: RunnerState = { ...state, notMineSince: null };
+      const current = (Array.isArray(ctx.shows) ? ctx.shows : []).find((s) => s && s.id === state.showId);
+      if (current && next.showStart !== null) next = { ...next, showRepeatUntil: repeatUntilOf(current, next.showStart) };
+      const repeating = next.showRepeatUntil !== null;
       if (ctx.connection === 'lost' && (next.lastReconnectAt === null || now - next.lastReconnectAt >= RETRY_MS)) {
         actions.push({ type: 'reconnect' });
         next = { ...next, lastReconnectAt: now };
       }
       if (next.deckStartedAt === null && next.showStart !== null && now >= next.showStart) {
-        actions.push({ type: 'loadAndPlay', showId: next.showId as string });
-        next = { ...next, deckStartedAt: now };
+        actions.push({ type: 'loadAndPlay', showId: next.showId as string, repeat: repeating });
+        next = { ...next, deckStartedAt: now, deckRepeat: repeating };
+      } else if (next.deckStartedAt !== null && next.deckRepeat !== repeating) {
+        actions.push({ type: 'setRepeat', on: repeating });
+        next = { ...next, deckRepeat: repeating };
       }
-      if (next.deckStartedAt !== null) {
+      if (next.deckStartedAt !== null && repeating) {
+        if (now >= (next.showRepeatUntil as number)) {
+          actions.push({ type: 'end', expect: next.ownBroadcast as string });
+          next = { ...next, phase: 'ending', finishedAt: now, endIssuedAt: now };
+        }
+      } else if (next.deckStartedAt !== null) {
         const hardEnd = next.deckStartedAt + next.showTotalMs + Math.max(0, ctx.pausedMs ?? 0) + HARD_END_MARGIN_MS;
         if (now >= hardEnd) {
           actions.push({ type: 'end', expect: next.ownBroadcast as string });

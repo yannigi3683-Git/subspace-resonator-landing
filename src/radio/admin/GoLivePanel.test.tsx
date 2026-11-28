@@ -1344,6 +1344,16 @@ describe('GoLivePanel SCHEDULE RUNNER handle', () => {
     expect(screen.getByRole('button', { name: /repeat/i })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('loads with REPEAT on for a repeating show, and switches it mid-show', async () => {
+    const { ref } = await mount();
+    await autoLive(ref);
+    act(() => ref.current!.loadAndPlay(tracks(['A', 'B']), { repeat: true }));
+    const repeatBtn = () => screen.getByRole('button', { name: /repeat/i });
+    await waitFor(() => expect(repeatBtn()).toHaveAttribute('aria-pressed', 'true'));
+    act(() => ref.current!.setRepeat(false));
+    await waitFor(() => expect(repeatBtn()).toHaveAttribute('aria-pressed', 'false'));
+  });
+
   it('SHOW TITLE hides track names from listeners', async () => {
     const { ref, sb } = await mount();
     await autoLive(ref, 'title');

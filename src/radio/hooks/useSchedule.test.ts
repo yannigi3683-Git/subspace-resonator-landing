@@ -98,6 +98,18 @@ describe('useSchedule reads', () => {
 });
 
 describe('useSchedule neon mode (Release 2)', () => {
+  it('reads REPEAT (repeat_until) with the neon mode, and falls back when either is missing', async () => {
+    const { supabase, calls } = makeSupabase((_t, ops) => {
+      const cols = String(ops.find((o) => o.m === 'select')?.args[0]);
+      return cols.includes('repeat_until')
+        ? { data: null, error: { message: 'column scheduled_shows.repeat_until does not exist' } }
+        : readsOk(ops);
+    });
+    const { result } = renderHook(() => useSchedule(supabase));
+    await waitFor(() => expect(result.current.shows.map((s) => s.id)).toEqual(['p1', 'u1']));
+    expect(String(calls[0].find((o) => o.m === 'select')?.args[0])).toContain('repeat_until');
+  });
+
   it('reads each show\'s neon mode', async () => {
     const { supabase, calls } = makeSupabase((_t, ops) => readsOk(ops));
     renderHook(() => useSchedule(supabase));

@@ -9,6 +9,8 @@ export interface Show {
   starts_at: string;
   aired_at?: string | null;
   neon_mode?: NeonMode;
+  // REPEAT: null or absent = play the files once; a time = loop them and end the show then.
+  repeat_until?: string | null;
 }
 
 // What the neon line shows during a SCHEDULE RUNNER show (Release 2, spec E6).
