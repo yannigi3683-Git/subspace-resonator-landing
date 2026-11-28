@@ -48,30 +48,39 @@ export function NowPlaying({ station, nowPlaying, neon = false }: NowPlayingProp
     return <p className="font-mono text-[#555] text-xs tracking-wide">-</p>;
   }
 
-  // Stage style: never scrolls. The box sits between the speakers, so a long title wraps (up to
-  // two lines) instead of widening the box over them; beyond that it ellipsizes (the full
-  // name stays in the tooltip and on the lock screen).
+  const marquee = overflowPx > 0;
+  // Constant-ish speed so long titles aren't dizzying; floor at 6s. The stage sign caps at 28s so
+  // the whole name passes inside the 30s now-playing window.
+  const baseSec = Math.max(6, Math.round(4 + overflowPx / 25));
+  const durationSec = neon ? Math.min(28, baseSec) : baseSec;
+  const marqueeStyle = marquee
+    ? ({ '--np-marquee': `${overflowPx}px`, '--np-marquee-dur': `${durationSec}s` } as CSSProperties)
+    : undefined;
+
+  // Stage style: one line. The box sits between the speakers and keeps that width, so a title
+  // wider than it slides back and forth (the same measured marquee as the banner) instead of
+  // widening the box over them. The full name stays in the tooltip and on the lock screen.
   if (neon) {
     // Short labels (LIVE DJ, OFF AIR) keep the pixel font. Long titles switch to the narrower display
-    // face, because the pixel font is about 1em per character and fits barely 13 per line.
+    // face, because the pixel font is about 1em per character.
     const long = text.length > 12;
     return (
       <div
         className={`${long ? 'font-display font-bold text-[13px] md:text-[16px] leading-tight tracking-[0.02em] py-1.5' : 'pixel text-[12px] md:text-[14px] leading-[1.5] py-1.5'} text-[#FF5CCB] radio-neon text-center max-w-full px-3 rounded-md bg-black/80 border border-[#FF00AA]/40`}
         title={text}
       >
-        {/* Glue a spaced dash to the next word so a wrapped line never starts with one. */}
-        <span className="line-clamp-2 break-words text-balance">{text.replace(/ ([-|]) /g, ' $1 ')}</span>
+        <span ref={clipRef} className="block overflow-hidden">
+          <span
+            ref={textRef}
+            className={`inline-block whitespace-nowrap${marquee ? ' radio-np-marquee' : ''}`}
+            style={marqueeStyle}
+          >
+            {text}
+          </span>
+        </span>
       </div>
     );
   }
-
-  const marquee = overflowPx > 0;
-  // Constant-ish speed so long titles aren't dizzying; floor at 6s.
-  const durationSec = Math.max(6, Math.round(4 + overflowPx / 25));
-  const marqueeStyle = marquee
-    ? ({ '--np-marquee': `${overflowPx}px`, '--np-marquee-dur': `${durationSec}s` } as CSSProperties)
-    : undefined;
 
   return (
     <div

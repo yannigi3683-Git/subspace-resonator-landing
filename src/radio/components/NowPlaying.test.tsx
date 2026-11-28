@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { NowPlaying } from './NowPlaying';
 import type { Station } from '../types';
@@ -47,5 +47,39 @@ describe('NowPlaying', () => {
     render(<NowPlaying station={liveStation} nowPlaying={{ name: 'Galaxy 604', visible: false }} />);
     expect(screen.getByText('Subspace Theory B2B GaiaX')).toBeInTheDocument();
     expect(screen.queryByText('Galaxy 604')).not.toBeInTheDocument();
+  });
+
+  it('neon: the text sits on one line, never clamped to two', () => {
+    render(<NowPlaying station={liveStation} neon />);
+    const text = screen.getByText('Subspace Theory B2B GaiaX');
+    expect(text.className).toContain('whitespace-nowrap');
+    expect(text.className).not.toContain('line-clamp-2');
+  });
+
+  describe('neon overflow', () => {
+    const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+    const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    const setWidths = (scroll: number, client: number) => {
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => scroll });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => client });
+    };
+    afterEach(() => {
+      if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw);
+      if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw);
+    });
+
+    it('a title wider than the box gets the marquee', () => {
+      setWidths(500, 200);
+      render(<NowPlaying station={liveStation} neon />);
+      const text = screen.getByText('Subspace Theory B2B GaiaX');
+      expect(text.className).toContain('radio-np-marquee');
+      expect(text.style.getPropertyValue('--np-marquee')).toBe('300px');
+    });
+
+    it('the marquee never takes longer than 28s, so it fits the 30s window', () => {
+      setWidths(5000, 100);
+      render(<NowPlaying station={liveStation} neon />);
+      expect(screen.getByText('Subspace Theory B2B GaiaX').style.getPropertyValue('--np-marquee-dur')).toBe('28s');
+    });
   });
 });
