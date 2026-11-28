@@ -81,10 +81,18 @@
 
 ## Task 6: `useScheduleRunner` + SCHEDULE RUNNER bar
 
-- [ ] **6.0** The scheduler tick and heartbeat run in a dedicated Web Worker (timers in a hidden page are throttled); the page only executes what the worker asks for. Uses `useServerClock`.
-- [ ] **6.1 Failing tests** (fake timers, mocked handle, worker and client): ARM claims the lease with a per-tab id and creates/resumes a test audio context inside the click (3 s timeout, closed afterwards); preflight reads the station row fresh; an armed wake lock uses its own ref and survives END; a second console cannot arm; heartbeat every 60 s; wake lock requested while armed and visible, re-requested on `visibilitychange`; the machine's decisions reach the handle in order; any thrown error is caught and reported (the console never crashes); DISARM releases the lease; page unload releases it best-effort.
-- [ ] **6.2** Bar UI on every tab: the next show's REPEAT (PLAY ONCE / REPEAT + END AT, writing `repeat_until`, A0e), OFF + ARM, red "next show has files but SCHEDULE RUNNER is off", ARMED line with next show and check age, STARTING / ON AIR / FAILED with reason, DISARM. Inside its own error boundary.
-- [ ] **6.3** Commit.
+- [x] **6.0** Ticker in a dedicated Worker built from a blob (no build config), falling back to a page timer where there is none (`runnerClient.startTicker`). Uses the console's server clock.
+- [x] **6.1 Tests** (2026-11-28): `runnerClient.test.ts` 12, `useScheduleRunner.test.ts` 11 (arm/lease/beat, other console, a whole show end to end, REPEAT load, aal1 refusal, station-busy, lease taken over, DISARM release, audio-blocked notice, no handle), `ScheduleRunnerBar.test.tsx` 15, `GoLivePanel` +2 (`status()`, `goLiveAuto` resume), `AdminConsole` +1.
+- [x] **6.2** Bar on every tab in its own boundary (`ScheduleRunnerBar.tsx`), with the next show's PLAYBACK via the shared `RepeatControl.tsx` (also used by FILES). Design-critic: two rounds, fixes applied (FAILED label, amber reminder turning red 15 min out, no reminder while another console is armed, shorter OFF bar, "DISARM keeps the show on air. You end it.", no orphaned "s ago", "started HH:MM" on air, Israel time beside a non-Israel END AT).
+- [x] **6.3** Commit.
+- **As built:**
+  - Preflight checks: 2FA sign-in (`aal2` in the session token), network, every file present and the right size, the station read fresh (off, or the runner's own broadcast), and a test audio context that must run.
+  - **Not checked:** the restreamer, since nothing reports its heartbeat. The DEEP BUFFER badge shows it after the start.
+  - Station read every 5 s on air, 30 s otherwise. File totals every 30 s.
+  - The lease is released on `pagehide` (best effort) and on DISARM. A heartbeat that returns false disarms the tab and names the other console.
+  - Paused time is summed from `status().playing` each tick, for the hard END.
+  - `goLiveResult` is read from `status()` plus the station row, and is then followed by `setExpect(startedAt)`.
+  - **Pre-existing, not fixed:** the console's tab row (BROADCAST / SCHEDULE / MODERATION) is 26 px wider than a 320 px screen.
 
 ## Task 7: phone status line
 

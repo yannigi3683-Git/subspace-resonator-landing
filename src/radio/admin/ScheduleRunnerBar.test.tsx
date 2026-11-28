@@ -36,9 +36,19 @@ describe('ScheduleRunnerBar', () => {
     expect(r.arm).toHaveBeenCalled();
   });
 
-  it('OFF turns red when a show with files starts within 3 hours', () => {
-    setup({}, { now: T - 2 * 60 * MIN });
-    expect(screen.getByRole('alert')).toHaveTextContent('Psy Night Vol. 7 at 22:00 has files, but SCHEDULE RUNNER is off.');
+  it('OFF warns in amber when a show with files starts within 3 hours, red within 15 min', () => {
+    const { unmount } = setup({}, { now: T - 2 * 60 * MIN });
+    expect(screen.getByRole('alert')).toHaveTextContent('Psy Night Vol. 7, 22:00 Israel. Not armed: it will not start.');
+    expect(screen.getByRole('alert').className).toContain('text-amber-400');
+    expect(screen.queryByText(/Next with files/)).toBeNull();
+    unmount();
+    setup({}, { now: T - 10 * MIN });
+    expect(screen.getByRole('alert').className).toContain('text-red-400');
+  });
+
+  it('no reminder when another console is armed for it', () => {
+    setup({ otherConsole: { label: 'Android phone', seenAt: null } }, { now: T - 2 * 60 * MIN });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says when no upcoming show has files here', () => {
@@ -54,7 +64,8 @@ describe('ScheduleRunnerBar', () => {
   it('ARMED: the next show and when the checks last ran, and DISARM', () => {
     const { r } = setup({ phase: 'preflight', armed: true, lastCheckAt: T - 9 * MIN }, { now: T - 8 * MIN });
     expect(screen.getByText('SCHEDULE RUNNER ARMED')).toBeInTheDocument();
-    expect(screen.getByText(/Psy Night Vol\. 7 at 22:00 Israel · checks OK 1 min ago/)).toBeInTheDocument();
+    expect(screen.getByText('Next: Psy Night Vol. 7 at 22:00 Israel')).toBeInTheDocument();
+    expect(screen.getByText('Checks OK 1 min ago')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'DISARM' }));
     expect(r.disarm).toHaveBeenCalled();
   });
@@ -62,11 +73,14 @@ describe('ScheduleRunnerBar', () => {
   it('ON AIR while it runs a show', () => {
     setup({ phase: 'on_air', armed: true }, { now: T + 5 * MIN });
     expect(screen.getByText('SCHEDULE RUNNER ON AIR')).toBeInTheDocument();
+    expect(screen.getByText('Now: Psy Night Vol. 7, started 22:00 Israel')).toBeInTheDocument();
+    expect(screen.getByText('DISARM keeps the show on air. You end it.')).toBeInTheDocument();
   });
 
   it('a failed start is red, with the reason', () => {
     setup({ phase: 'starting', armed: true, failure: 'Station already live' }, { now: T });
     expect(screen.getByRole('alert')).toHaveTextContent('START FAILED: Station already live');
+    expect(screen.getByText('SCHEDULE RUNNER FAILED')).toBeInTheDocument();
   });
 
   it('says what happened to the last show', () => {

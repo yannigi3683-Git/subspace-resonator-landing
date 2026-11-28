@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { msToWallTime, wallTimeToMs, type Show } from '../scheduleRules';
+import { ISRAEL, msToWallTime, wallTimeToMs, type Show } from '../scheduleRules';
 
 // PLAY ONCE / REPEAT + END AT for one show (owner, 2026-11-28). Shared by the FILES editor and the
 // ARM bar, so the two can never disagree about how REPEAT is set.
@@ -14,6 +14,9 @@ interface Props {
 const HOUR = 60 * 60_000;
 const FIVE_MIN = 5 * 60_000;
 const BTN = 'font-mono text-[11px] tracking-widest min-h-[44px] border';
+
+const israelHhmm = (ms: number) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: ISRAEL, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
 
 export function repeatUntilMs(show: Show): number | null {
   const start = Date.parse(show.starts_at);
@@ -70,7 +73,9 @@ export default function RepeatControl({ show, totalMs, zone, onRepeat, idPrefix 
             className="w-full min-w-0 bg-transparent border border-border px-2 text-xs sm:px-3 sm:text-sm font-mono min-h-[44px] text-white focus:outline-none focus:ring-1 focus:ring-primary [color-scheme:dark]" />
           {endError
             ? <span role="alert" className="font-mono text-[11px] text-red-400">{endError}</span>
-            : <span className="font-mono text-[10px] text-muted-foreground">Device time. Files loop until then, then the show ends.</span>}
+            : <span className="font-mono text-[10px] text-muted-foreground">
+                Device time{zone !== ISRAEL && untilMs !== null ? ` (= ${israelHhmm(untilMs)} Israel)` : ''}. Files loop until then, then the show ends.
+              </span>}
         </div>
       )}
     </div>
