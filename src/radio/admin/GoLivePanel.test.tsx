@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import GoLivePanel from './GoLivePanel';
+import { createRef } from 'react';
+import GoLivePanel, { type GoLiveHandle } from './GoLivePanel';
 import { probeDuration } from '../rtc/trackDuration';
 import { HostMixer } from '../rtc/hostMixer';
 import { useStation } from '../hooks/useStation';
@@ -1245,5 +1246,172 @@ describe('GoLivePanel title pre-fill from the schedule', () => {
     await waitFor(() => screen.getByTestId('go-live-btn'));
     rerender(panel(GOA));
     await waitFor(() => expect(field().value).toBe('Goa Classics 1998'));
+  });
+});
+
+// SCHEDULE RUNNER (Release 2, task 5): the runner drives the panel only through this handle,
+// which calls the panel's existing GO LIVE, deck and END paths.
+describe('GoLivePanel SCHEDULE RUNNER handle', () => {
+  const lastOf = <T,>(xs: T[]): T | undefined => xs[xs.length - 1];
+  const tracks = (names: string[]) =>
+    names.map((n) => ({ file: new File([''], `${n.replace(/ /g, '_')}.mp3`, { type: 'audio/mpeg' }), name: n }));
+  const npSends = (sb: ReturnType<typeof makeSupabase>) =>
+    (sb.channel as unknown as ReturnType<typeof vi.fn>).mock.results
+      .flatMap((r) => (r.value.send as ReturnType<typeof vi.fn>).mock.calls)
+      .map((c) => c[0])
+      .filter((m: { event: string }) => m.event === 'np');
+
+  async function mount(over: { onQueueFinished?: () => void } = {}) {
+    mockPublisherConnect.mockClear();
+    const ref = createRef<GoLiveHandle>();
+    const sb = makeSupabase();
+    render(<GoLivePanel ref={ref} supabase={sb} authToken={async () => 'tok'} {...over} />);
+    await waitFor(() => screen.getByTestId('go-live-btn'));
+    return { ref, sb };
+  }
+  async function autoLive(ref: React.RefObject<GoLiveHandle | null>, neonMode: 'tracks' | 'title' = 'tracks') {
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-auto');
+    });
+    await act(async () => { await ref.current!.goLiveAuto({ title: 'Psy Night Vol. 7', neonMode }); });
+    await waitFor(() => screen.getByTestId('end-btn'));
+  }
+
+  it('goes live with the given title, the off-air condition, no input device and nothing playing', async () => {
+    const { ref } = await mount();
+    await autoLive(ref);
+    expect(mockPublisherConnect).toHaveBeenCalledWith(expect.anything(), 'Psy Night Vol. 7', 'off');
+    expect(mixerInstanceRef.current && (mixerInstanceRef.current as unknown as { addAudioDevice: ReturnType<typeof vi.fn> }).addAudioDevice).not.toHaveBeenCalled();
+    expect(audioInstances.every((a) => a.play.mock.calls.length === 0)).toBe(true);
+  });
+
+  it('manual GO LIVE never sends a condition', async () => {
+    await mount();
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-manual');
+    });
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+    expect(mockPublisherConnect.mock.calls[0][2]).toBeUndefined();
+  });
+
+  it('drops "off" once live, and later reconnects carry the broadcast id the runner sets', async () => {
+    const { ref } = await mount();
+    vi.useFakeTimers();
+    try {
+      mockPublisherConnect.mockImplementation(async () => {
+        await Promise.resolve();
+        publisherCallbacksRef.current?.onSessionReady('cf-auto');
+      });
+      await act(async () => { await ref.current!.goLiveAuto({ title: 'T', neonMode: 'tracks' }); });
+      act(() => ref.current!.setExpect('2026-11-28T20:00:00.000Z'));
+      mockPublisherConnect.mockImplementation(async () => {});
+      for (let i = 0; i < 8; i++) {
+        await act(async () => {
+          publisherCallbacksRef.current?.onDispatch({ type: i === 0 ? 'DISCONNECTED' : 'ERROR' });
+          await vi.advanceTimersByTimeAsync(31_000);
+        });
+      }
+      const calls = mockPublisherConnect.mock.calls;
+      expect(calls.length).toBeGreaterThan(1);
+      expect(calls[0][2]).toBe('off');
+      expect(calls.slice(1).every((c) => c[2] === '2026-11-28T20:00:00.000Z')).toBe(true);
+      let resumed = false;
+      act(() => { resumed = ref.current!.reconnect(); });
+      expect(resumed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reconnect() does nothing unless the connection is lost', async () => {
+    const { ref } = await mount();
+    await autoLive(ref);
+    let resumed = true;
+    act(() => { resumed = ref.current!.reconnect(); });
+    expect(resumed).toBe(false);
+  });
+
+  it('loads the show with its neon names, REPEAT off, and plays', async () => {
+    const { ref, sb } = await mount();
+    await autoLive(ref);
+    act(() => ref.current!.loadAndPlay(tracks(['Opening Ritual', 'Deep Space'])));
+    await waitFor(() => expect(screen.getByLabelText('Playlist')).toHaveTextContent('Opening Ritual'));
+    expect(audioInstances.some((a) => a.play.mock.calls.length > 0)).toBe(true);
+    expect(lastOf(npSends(sb))?.payload).toMatchObject({ name: 'Opening Ritual', mode: 'always' });
+    expect(screen.getByRole('button', { name: /repeat/i })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('SHOW TITLE hides track names from listeners', async () => {
+    const { ref, sb } = await mount();
+    await autoLive(ref, 'title');
+    act(() => ref.current!.loadAndPlay(tracks(['Opening Ritual'])));
+    await waitFor(() => expect(lastOf(npSends(sb))?.payload).toMatchObject({ mode: 'off' }));
+  });
+
+  it('reports the end of the queue exactly once', async () => {
+    const onQueueFinished = vi.fn();
+    const { ref } = await mount({ onQueueFinished });
+    await autoLive(ref);
+    act(() => ref.current!.loadAndPlay(tracks(['A', 'B'])));
+    const el = () => audioInstances.find((a) => a.onended)!;
+    act(() => el().onended!());
+    expect(onQueueFinished).not.toHaveBeenCalled();
+    act(() => el().onended!());
+    expect(onQueueFinished).toHaveBeenCalledTimes(1);
+    act(() => el().onended!());
+    expect(onQueueFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips a file that will not play when the runner owns the deck, without an error banner', async () => {
+    const onQueueFinished = vi.fn();
+    const { ref } = await mount({ onQueueFinished });
+    await autoLive(ref);
+    act(() => ref.current!.loadAndPlay(tracks(['Broken', 'Good'])));
+    const el = audioInstances.find((a) => a.onended)! as unknown as { onerror: () => void };
+    act(() => el.onerror());
+    await waitFor(() => expect(screen.getByLabelText('Playlist')).toHaveTextContent('Good'));
+    expect(screen.queryByText(/Could not play Broken/)).toBeNull();
+    act(() => el.onerror());
+    expect(onQueueFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends with the broadcast condition, and reports a refusal as busy', async () => {
+    const { ref } = await mount();
+    await autoLive(ref);
+    vi.mocked(fetch).mockClear();
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 409, json: () => Promise.resolve({}) } as Response);
+    let res: { ok: boolean; busy: boolean } | undefined;
+    await act(async () => { res = await ref.current!.endAuto('2026-11-28T20:00:00.000Z'); });
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toEqual({ phase: 'end-broadcast', expect: '2026-11-28T20:00:00.000Z' });
+    expect(res).toEqual({ ok: false, busy: true });
+    await waitFor(() => screen.getByTestId('go-live-btn'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('manual END never sends a condition', async () => {
+    const { ref } = await mount();
+    await autoLive(ref);
+    vi.mocked(fetch).mockClear();
+    fireEvent.click(screen.getByTestId('end-btn'));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string)).toEqual({ phase: 'end-broadcast' });
+  });
+
+  it('refreshes the token the unload beacon uses', async () => {
+    let token = 'old';
+    const ref = createRef<GoLiveHandle>();
+    render(<GoLivePanel ref={ref} supabase={makeSupabase()} authToken={async () => token} />);
+    await waitFor(() => screen.getByTestId('go-live-btn'));
+    await autoLive(ref);
+    token = 'fresh';
+    await act(async () => { await ref.current!.refreshToken(); });
+    vi.mocked(fetch).mockClear();
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect((vi.mocked(fetch).mock.calls[0][1] as { headers: Record<string, string> }).headers.Authorization).toBe('Bearer fresh');
   });
 });
