@@ -4,6 +4,7 @@ import { AVATARS } from '../avatars';
 import type { PresenceEntry, Station } from '../types';
 import { NowPlaying } from './NowPlaying';
 import { PsyViz } from './PsyViz';
+import { AcidMeltBackground } from './AcidMeltBackground';
 import { PaStack } from './PaStack';
 import { BroadcasterAvatar, MOTES, isCheering, padCrowd, readCrowdTestParam, type Rect } from './DanceFloor';
 import { useCrowdMotion } from '../hooks/useCrowdMotion';
@@ -234,6 +235,7 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
     <div ref={floorRef} className="relative w-full h-full overflow-hidden bg-[#05060f]">
       <div className="absolute inset-0 radio-nebula" aria-hidden="true" />
       <div className="absolute inset-0 radio-stars" aria-hidden="true" />
+      <AcidMeltBackground />
       <div className="absolute inset-x-0 top-0 h-2/5 radio-aurora" aria-hidden="true" />
       <div className="absolute inset-x-0 top-0 h-1/3 radio-stage-backdrop" aria-hidden="true" />
       <div className="absolute inset-x-0 bottom-0 h-[42%] radio-floor-glow" aria-hidden="true" />
