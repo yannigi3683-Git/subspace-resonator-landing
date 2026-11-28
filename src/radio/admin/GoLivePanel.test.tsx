@@ -1424,4 +1424,21 @@ describe('GoLivePanel SCHEDULE RUNNER handle', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect((vi.mocked(fetch).mock.calls[0][1] as { headers: Record<string, string> }).headers.Authorization).toBe('Bearer fresh');
   });
+
+  it('reports its state to the runner: connection, playing, status and the error text', async () => {
+    const { ref } = await mount();
+    expect(ref.current!.status()).toMatchObject({ connection: 'idle', playing: false, broadcast: 'idle', error: '' });
+    await autoLive(ref);
+    act(() => ref.current!.loadAndPlay(tracks(['A'])));
+    await waitFor(() => expect(ref.current!.status()).toMatchObject({ connection: 'live', playing: true, broadcast: 'live' }));
+    act(() => { publisherCallbacksRef.current?.onFatal?.('The station is already live from another console.'); });
+    await waitFor(() => expect(ref.current!.status()).toMatchObject({ broadcast: 'error', error: 'The station is already live from another console.' }));
+  });
+
+  it('can resume its own half-started broadcast instead of demanding off air', async () => {
+    const { ref } = await mount();
+    mockPublisherConnect.mockImplementation(async () => {});
+    await act(async () => { await ref.current!.goLiveAuto({ title: 'T', neonMode: 'tracks', expect: '2026-11-28T20:00:00.000Z' }); });
+    expect(mockPublisherConnect).toHaveBeenCalledWith(expect.anything(), 'T', '2026-11-28T20:00:00.000Z');
+  });
 });

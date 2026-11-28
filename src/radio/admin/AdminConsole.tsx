@@ -1,9 +1,11 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import GoLivePanel, { type BroadcastStatus } from './GoLivePanel';
+import GoLivePanel, { type BroadcastStatus, type GoLiveHandle } from './GoLivePanel';
+import ScheduleRunnerBar from './ScheduleRunnerBar';
 import SchedulePanel from './SchedulePanel';
 import { usePresenceObserver } from '../hooks/usePresenceObserver';
 import { useSchedule } from '../hooks/useSchedule';
+import { useScheduleRunner } from '../hooks/useScheduleRunner';
 import { useServerClock } from '../hooks/useServerClock';
 import { ISRAEL, showToMarkAired, suggestTitle } from '../scheduleRules';
 import { openShowFiles } from '../showFiles';
@@ -20,7 +22,7 @@ const touchFirst = () => {
 
 // Keeps a crash inside the Schedule tab. Without it a render error unmounts the whole console,
 // GoLivePanel included, which orphans a live connection and takes END BROADCAST with it.
-class ScheduleBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class ScheduleBoundary extends Component<{ children: ReactNode; label?: string }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -32,7 +34,7 @@ class ScheduleBoundary extends Component<{ children: ReactNode }, { failed: bool
     if (this.state.failed) {
       return (
         <section className="section-border p-6">
-          <p className="font-mono text-xs text-red-400">Schedule failed to load.</p>
+          <p className="font-mono text-xs text-red-400">{this.props.label ?? 'Schedule'} failed to load.</p>
         </section>
       );
     }
@@ -59,6 +61,17 @@ export default function AdminConsole({ supabase, authToken }: Props) {
   const getNow = useCallback(() => getServerTime().getTime(), [getServerTime]);
   const schedule = useSchedule(supabase);
   const [showFiles] = useState(() => ({ ...openShowFiles(), onPhone: touchFirst() }));
+  const panelRef = useRef<GoLiveHandle>(null);
+  const deviceZone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || ISRAEL;
+    } catch {
+      return ISRAEL;
+    }
+  }, []);
+  const runner = useScheduleRunner({ supabase, handle: panelRef, shows: schedule.shows, lib: showFiles.lib, getNow, authToken });
+  const { update: updateShow } = schedule;
+  const setRepeat = useCallback((id: string, until: string | null) => updateShow(id, { repeat_until: until }), [updateShow]);
 
   // Mark the show this broadcast is for as aired, once per broadcast, so guests never see
   // STARTING SOON or a countdown for a show that already happened. A reconnect passes through
@@ -131,6 +144,12 @@ export default function AdminConsole({ supabase, authToken }: Props) {
         </button>
       </div>
 
+      {/* SCHEDULE RUNNER on every tab, in its own boundary: a crash here must never touch the
+          broadcast panel below. */}
+      <ScheduleBoundary label="SCHEDULE RUNNER">
+        <ScheduleRunnerBar runner={runner} getNow={getNow} zone={deviceZone} onPhone={showFiles.onPhone} onRepeat={setRepeat} />
+      </ScheduleBoundary>
+
       {/* Tab bar */}
       <nav className="flex gap-0 mb-6 border border-border w-fit">
         {(['broadcast', 'schedule', 'moderation'] as Tab[]).map((tab) => (
@@ -155,6 +174,8 @@ export default function AdminConsole({ supabase, authToken }: Props) {
           remounted panel resets to GO LIVE, lying about the broadcast state. */}
       <div className={activeTab === 'broadcast' ? '' : 'hidden'}>
         <GoLivePanel
+          ref={panelRef}
+          onQueueFinished={runner.queueFinished}
           supabase={supabase}
           authToken={authToken}
           listenerCount={listenerCount}

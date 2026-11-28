@@ -304,7 +304,7 @@ export default function SchedulePanel({ schedule, getNow = Date.now, deviceZone,
       )}
 
       <p className="font-mono text-[10px] text-muted-foreground leading-relaxed">
-        Guests see changes on the standby screen within a minute, in their own time zone. The schedule never starts a broadcast: GO LIVE is still yours.
+        Guests see changes on the standby screen within a minute, in their own time zone. Shows start and end by themselves only while SCHEDULE RUNNER is armed, and only shows with files on that device. Otherwise GO LIVE is yours.
       </p>
     </section>
   );

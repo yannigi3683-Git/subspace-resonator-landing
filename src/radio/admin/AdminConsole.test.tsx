@@ -100,6 +100,13 @@ afterEach(() => {
 });
 
 describe('AdminConsole', () => {
+  it('shows the SCHEDULE RUNNER bar on every tab, OFF until armed', () => {
+    render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
+    expect(screen.getByRole('region', { name: 'SCHEDULE RUNNER' })).toHaveTextContent('SCHEDULE RUNNER OFF');
+    fireEvent.click(screen.getByText('SCHEDULE'));
+    expect(screen.getByRole('region', { name: 'SCHEDULE RUNNER' })).toBeInTheDocument();
+  });
+
   it('hands the schedule tab this device\'s show file storage; a mouse PC gets no phone warning', () => {
     render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
     fireEvent.click(screen.getByText('SCHEDULE'));

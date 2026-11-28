@@ -6,7 +6,7 @@ import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
 import { probeDuration } from '../rtc/trackDuration';
 import { Publisher } from '../rtc/publisher';
-import { transition, initialState, shouldResumeOnOnline, type FsmState, type ConnectionEvent } from '../rtc/connectionFsm';
+import { transition, initialState, shouldResumeOnOnline, type FsmState, type ConnectionEvent, type ConnectionStatus } from '../rtc/connectionFsm';
 import { shouldStartCrossfade } from '../rtc/crossfade';
 import { QUALITY_PRESETS, QUALITY_LABELS, isBitrateAdapting, type QualityKey } from '../rtc/audioQuality';
 import { formatClock, formatSetClock } from '../format';
@@ -80,7 +80,10 @@ interface Props {
 // Every method calls the panel's existing GO LIVE, deck or END path; none of them has its own
 // transport logic (spec cycle A4.1).
 export interface GoLiveHandle {
-  goLiveAuto(opts: { title: string; neonMode: NeonMode }): Promise<void>;
+  // expect: 'off' (default) for a new show, or the runner's own broadcast id to resume one a
+  // failed attempt left live (spec 4.4).
+  goLiveAuto(opts: { title: string; neonMode: NeonMode; expect?: string }): Promise<void>;
+  status(): { connection: ConnectionStatus; playing: boolean; broadcast: BroadcastStatus; error: string };
   loadAndPlay(tracks: Array<{ file: File; name: string }>, opts?: { repeat?: boolean }): void;
   setRepeat(on: boolean): void;
   setExpect(broadcastId: string | null): void;
@@ -741,14 +744,17 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // SCHEDULE RUNNER's handle. No dependency list on purpose: every render hands the runner methods
   // that close over the current state and refs, exactly like the panel's own buttons do.
   useImperativeHandle(ref, () => ({
-    async goLiveAuto({ title: showTitle, neonMode }) {
+    async goLiveAuto({ title: showTitle, neonMode, expect = 'off' }) {
       runnerDeckRef.current = false;
       if (!savedNpModeRef.current) savedNpModeRef.current = npModeRef.current;
       handleNpMode(neonMode === 'title' ? 'off' : 'always');
       setTitle(showTitle);
       // No input device: a Windows sound or an open mic must never go out on an unattended show.
       // No deck playback: the files load at the start time (spec cycle A6, S1 and S4).
-      await startBroadcast({ title: showTitle, useDevice: false, playDeck: false, expect: 'off' });
+      await startBroadcast({ title: showTitle, useDevice: false, playDeck: false, expect });
+    },
+    status() {
+      return { connection: fsmRef.current.status, playing: filePlaying, broadcast: status, error: errorMsg };
     },
     loadAndPlay(tracks, opts) {
       abortCrossfade();

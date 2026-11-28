@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react';
 import type { ShowFileEntry, ShowFiles, StorageInfo } from '../showFiles';
-import { ISRAEL, msToWallTime, overrun, wallTimeToMs, type NeonMode, type Show } from '../scheduleRules';
+import { ISRAEL, overrun, type NeonMode, type Show } from '../scheduleRules';
+import RepeatControl, { repeatUntilMs } from './RepeatControl';
 import { formatSetClock } from '../format';
 
 // A show's FILES row in the SCHEDULE tab (SCHEDULE RUNNER, Release 2, spec 4.1). Files are copied
@@ -21,8 +22,6 @@ interface Props {
 }
 
 const ROW_DRAG = 'text/x-show-file';
-const HOUR = 60 * 60_000;
-const FIVE_MIN = 5 * 60_000;
 const FAILED = 'Could not change the files on this device.';
 const SQ = 'w-11 h-11 border border-border inline-flex items-center justify-center text-muted-foreground disabled:opacity-30 disabled:border-transparent';
 const BTN = 'font-mono text-[11px] tracking-widest min-h-[44px] border';
@@ -43,14 +42,8 @@ export default function ShowFilesRow({ show, shows, lib, durable, onPhone, onNeo
   const alive = useRef(true);
   const canEdit = durable;
   const startMs = Date.parse(show.starts_at);
-  const untilMs = show.repeat_until ? Date.parse(show.repeat_until) : NaN;
-  const repeating = Number.isFinite(untilMs) && untilMs > startMs;
-  const [endDraft, setEndDraft] = useState('');
-  const [endError, setEndError] = useState<string | null>(null);
-  useEffect(() => {
-    setEndDraft(repeating ? msToWallTime(untilMs, zone) : '');
-    setEndError(null);
-  }, [repeating, untilMs, zone]);
+  const untilMs = repeatUntilMs(show) ?? NaN;
+  const repeating = Number.isFinite(untilMs);
 
   const refresh = useCallback(async () => {
     try {
@@ -129,20 +122,6 @@ export default function ShowFilesRow({ show, shows, lib, durable, onPhone, onNeo
   const onAirMs = repeating ? untilMs - startMs : totalMs;
   const late = entries.length ? overrun(show, onAirMs, shows) : null;
 
-  function turnRepeatOn() {
-    if (repeating || !Number.isFinite(startMs)) return;
-    const until = Math.ceil((startMs + Math.max(totalMs, HOUR)) / FIVE_MIN) * FIVE_MIN;
-    void onRepeat(new Date(until).toISOString());
-  }
-  function commitEnd() {
-    const ms = wallTimeToMs(endDraft, zone);
-    if (!Number.isFinite(ms) || ms <= startMs) {
-      setEndError('END AT must be after the show starts.');
-      return;
-    }
-    setEndError(null);
-    if (ms !== untilMs) void onRepeat(new Date(ms).toISOString());
-  }
   const neon: NeonMode = show.neon_mode ?? 'tracks';
   // Parts, not one string, so a narrow screen wraps only between parts ("on / this PC" read badly).
   const parts = !durable
@@ -253,32 +232,7 @@ export default function ShowFilesRow({ show, shows, lib, durable, onPhone, onNeo
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <span className="font-mono text-[11px] tracking-widest text-muted-foreground">PLAYBACK</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" aria-pressed={!repeating} onClick={() => { if (repeating) void onRepeat(null); }}
-                className={`${BTN} ${!repeating ? 'border-primary text-white bg-primary/20' : 'border-border text-muted-foreground'}`}>
-                PLAY ONCE
-              </button>
-              <button type="button" aria-pressed={repeating} onClick={turnRepeatOn}
-                className={`${BTN} ${repeating ? 'border-primary text-white bg-primary/20' : 'border-border text-muted-foreground'}`}>
-                REPEAT
-              </button>
-            </div>
-          {repeating && (
-            <div className="flex flex-col gap-1 mt-2 border-l-2 border-primary/40 pl-3">
-              <label htmlFor={`end-at-${show.id}`} className="font-mono text-[11px] tracking-widest text-muted-foreground">END AT</label>
-              <input id={`end-at-${show.id}`} type="datetime-local" value={endDraft}
-                onChange={(ev) => setEndDraft(ev.target.value)}
-                onBlur={commitEnd}
-                onKeyDown={(ev) => { if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); }}
-                className="w-full min-w-0 bg-transparent border border-border px-2 text-xs sm:px-3 sm:text-sm font-mono min-h-[44px] text-white focus:outline-none focus:ring-1 focus:ring-primary [color-scheme:dark]" />
-              {endError
-                ? <span role="alert" className="font-mono text-[11px] text-red-400">{endError}</span>
-                : <span className="font-mono text-[10px] text-muted-foreground">Device time. Files loop until then, then the show ends.</span>}
-            </div>
-          )}
-          </div>
+          <RepeatControl show={show} totalMs={totalMs} zone={zone} onRepeat={onRepeat} />
           </div>
 
           {repeating && Number.isFinite(startMs) && onAirMs < totalMs && (
