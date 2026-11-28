@@ -10,6 +10,7 @@ import {
 import {
   beatLease, claimLease, deviceLabel, readRunnerStatus, releaseLease, startTicker, tokenAal, unlockAudio,
 } from '../runnerClient';
+import { beatMessage } from '../runnerLine';
 
 // SCHEDULE RUNNER's driver (Release 2, task 6). A ticker (a worker, so a hidden page keeps time)
 // fires every second; each tick builds the context, steps the pure state machine and carries out
@@ -239,7 +240,7 @@ export function useScheduleRunner({ supabase, handle, shows, lib, getNow, authTo
       state: state.failure ? 'failed' : state.phase,
       next: state.showId,
       broadcast: state.ownBroadcast,
-      message: state.failure,
+      message: beatMessage(state.failure, extraRef.current.last, getNow()),
     });
     void handle.current?.refreshToken();
     if (res.ok) {

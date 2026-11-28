@@ -34,6 +34,12 @@ afterEach(() => {
 });
 
 describe('StandbyScreen', () => {
+  it('carries the host padlock off air, since there is no chat header to hold it', async () => {
+    await mount(() => ({ data: [], error: null }));
+    expect(screen.getByRole('button', { name: 'Host sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /SCHEDULE RUNNER/ })).toBeNull();
+  });
+
   it('names the station and says the signal is offline', async () => {
     await mount(() => ({ data: [], error: null }));
     expect(screen.getByRole('heading', { name: 'SUBSPACE RADIO' })).toBeInTheDocument();

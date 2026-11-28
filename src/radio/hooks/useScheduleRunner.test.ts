@@ -166,6 +166,16 @@ describe('useScheduleRunner', () => {
     expect(result.current.failure).toMatch(/Sign-in expired/);
   });
 
+  it('tells the phone about a failure through the heartbeat', async () => {
+    const { result, rpc } = await setup({ aal: 'aal1' });
+    await act(async () => { await result.current.arm(); });
+    await at(T - 10 * MIN);
+    await at(T - 10 * MIN + 61_000);
+    expect(rpc).toHaveBeenCalledWith('runner_beat', expect.objectContaining({
+      _state: 'failed', _message: 'START FAILED: Sign-in expired. Reload the console and sign in again.',
+    }));
+  });
+
   it('reports a refused GO LIVE as the station being already live', async () => {
     const { result, status } = await setup();
     await act(async () => { await result.current.arm(); });

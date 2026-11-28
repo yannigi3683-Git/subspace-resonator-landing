@@ -96,8 +96,8 @@
 
 ## Task 7: phone status line
 
-- [ ] **7.1 Failing tests:** `LiveRoom` in host mode only (aal2) shows the line; listeners never render it and never query `runner_status`; reads every 60 s, no channel; heartbeat over 3 min old turns amber with "last seen"; failed/missed red.
-- [ ] **7.2** Implement. **7.3** Commit.
+- [x] **7.1 Tests** (2026-11-28): `runnerLine.test.ts` 14 (green/amber/red/grey, missed for 24 h, watchdog, title clip, beat message), `RunnerStatusLine.test.tsx` 5 (listener renders and reads nothing, host line, amber, 60 s re-read with no channel, unreadable row), `StandbyScreen` +1 (padlock), `useScheduleRunner` +1 (failure reaches the heartbeat message).
+- [x] **7.2** Implement: `RunnerStatusLine` gates itself on `useHostAal` (extracted from `useModeration`, which now uses it), reads `runner_status` plus the next show's title once a minute and on return, never opens a channel. At the top of `LiveRoom` (the room is wrapped in a column, so listeners keep the full height) and of `StandbyScreen`, which also gets the host padlock (`HostLoginSheet`), since off air there is no chat header. The armed console's heartbeat now writes `START FAILED: ...` or, for 24 h, `MISSED: <title> <HH:MM>` into `runner_status.message` (`beatMessage`). Uses the server clock. Design-critic fixes applied (line breaks only between segments, titles capped at 24 chars, standby content moved down under the line). **Not shot:** the live room with the line (needs a live broadcast); the owner checks it on the phone in V-A7. **7.3** Commit.
 
 ## Task 8: standby DELAYED
 
