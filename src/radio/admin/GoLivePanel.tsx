@@ -1449,7 +1449,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
               ))}
             </div>
             <span className="font-mono text-[10px] text-muted-foreground">
-              {npMode === 'peek' ? 'Pops in 15s each minute + on track change.' : npMode === 'off' ? 'Hidden from listeners.' : 'Always visible to listeners.'}
+              {npMode === 'peek' ? 'Pops in 30s each minute + on track change.' : npMode === 'off' ? 'Hidden from listeners.' : 'Always visible to listeners.'}
             </span>
           </div>
           {deckRef.current.next && (

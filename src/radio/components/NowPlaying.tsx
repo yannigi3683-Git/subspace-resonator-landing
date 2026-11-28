@@ -3,7 +3,7 @@ import type { Station } from '../types';
 
 interface NowPlayingProps {
   station: Station | null;
-  /** Current track name + whether it's in its peek window (15s/min). Optional: absent = title only. */
+  /** Current track name + whether it's in its peek window (30s/min). Optional: absent = title only. */
   nowPlaying?: { name: string; visible: boolean };
   /** Stage style: no NOW PLAYING label, pink neon pixel text in the DJ's slot. */
   neon?: boolean;
@@ -14,7 +14,7 @@ const DEFAULT_TITLE = 'Subspace Radio Live';
 export function NowPlaying({ station, nowPlaying, neon = false }: NowPlayingProps) {
   const stationTitle = station?.live_title ?? null;
   const track = nowPlaying?.name?.trim() ? nowPlaying.name : null;
-  // Banner subtitle: normally the station title; peeks the current track name for 15s/min.
+  // Banner subtitle: normally the station title; peeks the current track name for 30s/min.
   const shown = nowPlaying?.visible && track ? track : stationTitle;
   // The stage already has the station name in its title row, so the neon box says LIVE DJ instead
   // of repeating the default title. A custom show title (or a track) still shows.
