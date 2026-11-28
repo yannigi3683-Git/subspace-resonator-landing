@@ -90,4 +90,9 @@ describe('HybridDanceFloor', () => {
     render(<HybridDanceFloor presenceList={list} station={liveStation} uid="u1" />);
     expect(screen.getByTestId('aboard')).toHaveTextContent('ABOARD 03');
   });
+
+  it('has the 14 rising motes back on the floor', () => {
+    const { container } = render(<HybridDanceFloor presenceList={[entry(1)]} station={liveStation} uid="u1" />);
+    expect(container.querySelectorAll('.radio-mote')).toHaveLength(14);
+  });
 });

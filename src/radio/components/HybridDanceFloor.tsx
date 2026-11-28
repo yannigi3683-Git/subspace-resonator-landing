@@ -5,7 +5,7 @@ import type { PresenceEntry, Station } from '../types';
 import { NowPlaying } from './NowPlaying';
 import { PsyViz } from './PsyViz';
 import { PaStack } from './PaStack';
-import { BroadcasterAvatar, isCheering, padCrowd, readCrowdTestParam, type Rect } from './DanceFloor';
+import { BroadcasterAvatar, MOTES, isCheering, padCrowd, readCrowdTestParam, type Rect } from './DanceFloor';
 import { useCrowdMotion } from '../hooks/useCrowdMotion';
 import type { CrowdEnv } from '../crowdMotion';
 
@@ -226,7 +226,7 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
     viz: hybridVizCircle(box.w, box.h),
     rects: hybridObstacleRects(box.w, box.h, pill),
     radius: tile.radius,
-    speed: 26,
+    speed: 40,
   }), [box.w, box.h, tile.region, tile.radius, pill]);
   const nodes = useCrowdMotion(visible.map((e) => e.uid), crowdEnv, visible.length > 0);
 
@@ -246,6 +246,25 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
         data-testid="psyviz"
       >
         <PsyViz />
+      </div>
+
+      <div className="absolute inset-0 z-[3] pointer-events-none" aria-hidden="true">
+        {MOTES.map((m, i) => (
+          <span
+            key={i}
+            className="radio-mote absolute"
+            style={{
+              left: `${m.left}%`,
+              bottom: `${m.bottom}%`,
+              width: m.size,
+              height: m.size,
+              backgroundColor: m.color,
+              boxShadow: `0 0 6px ${m.color}`,
+              animationDuration: `${m.duration}s`,
+              animationDelay: `${m.delay}s`,
+            }}
+          />
+        ))}
       </div>
 
       {paW > 0 && (

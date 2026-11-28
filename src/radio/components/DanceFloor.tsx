@@ -213,7 +213,7 @@ const GHOST_ENTRIES: PresenceEntry[] = [
 ];
 
 // Deterministic ambient particles drifting up off the floor.
-const MOTES = Array.from({ length: 14 }, (_, i) => ({
+export const MOTES = Array.from({ length: 14 }, (_, i) => ({
   left: (i * 37) % 100,
   bottom: (i * 53) % 38,
   size: 2 + (i % 3),
