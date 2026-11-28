@@ -66,7 +66,7 @@ async function probeBlob(file: Blob): Promise<number> {
 function failureReason(err: unknown): string {
   const name = (err as { name?: string })?.name ?? '';
   const message = (err as { message?: string })?.message ?? '';
-  return name === 'QuotaExceededError' || /quota/i.test(message) ? 'Not enough space on this PC' : 'Could not copy this file';
+  return name === 'QuotaExceededError' || /quota/i.test(message) ? 'Not enough space on this device' : 'Could not copy this file';
 }
 
 export function createShowFiles(deps: ShowFilesDeps) {
@@ -309,7 +309,10 @@ export function idbMetaStore(): MetaStore {
 // The PC's real storage when the browser has it; otherwise memory, which is lost on reload and is
 // reported as unprotected so the console never pretends a show's files are safe.
 export function openShowFiles(): { lib: ShowFiles; durable: boolean } {
-  const durable = typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory && typeof indexedDB !== 'undefined';
+  // createWritable is checked too: some phone browsers expose the storage folder but cannot write
+  // a file into it, and claiming "durable" there would fail at the first ADD FILES.
+  const durable = typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory && typeof indexedDB !== 'undefined'
+    && typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype;
   return durable
     ? { lib: createShowFiles({ files: opfsFileStore(), meta: idbMetaStore() }), durable }
     : { lib: createShowFiles({ files: memoryFileStore(), meta: memoryMetaStore(), storage: null }), durable };

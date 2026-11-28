@@ -8,7 +8,8 @@ import { useServerClock } from '../hooks/useServerClock';
 import { ISRAEL, showToMarkAired, suggestTitle } from '../scheduleRules';
 import { openShowFiles } from '../showFiles';
 
-// Phones and tablets never play a SCHEDULE RUNNER show, so files are assigned on the PC that does.
+// A phone can run SCHEDULE RUNNER shows too (the owner's backup broadcaster); it only gets a warning to
+// keep Chrome in front, since a hidden page holds back timers and audio.
 const touchFirst = () => {
   try {
     return typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
@@ -57,7 +58,7 @@ export default function AdminConsole({ supabase, authToken }: Props) {
   const getServerTime = useServerClock(supabase);
   const getNow = useCallback(() => getServerTime().getTime(), [getServerTime]);
   const schedule = useSchedule(supabase);
-  const [showFiles] = useState(() => ({ ...openShowFiles(), assignHere: !touchFirst() }));
+  const [showFiles] = useState(() => ({ ...openShowFiles(), onPhone: touchFirst() }));
 
   // Mark the show this broadcast is for as aired, once per broadcast, so guests never see
   // STARTING SOON or a countdown for a show that already happened. A reconnect passes through

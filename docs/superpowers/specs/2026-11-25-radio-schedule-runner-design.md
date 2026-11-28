@@ -25,6 +25,7 @@ it ends the broadcast. Shows on the same day can be separate broadcasts or one c
 | ID | Decision | By |
 |---|---|---|
 | A0 | SCHEDULE RUNNER on the owner's PC, console left open. Not cloud. | Owner, 2026-11-25 |
+| A0d | **The phone can run it too.** The phone is the owner's backup broadcaster, so FILES and ARM work there as well. On a phone the editor warns: keep Chrome open in front from ARM until the show ends; the console keeps the screen on itself (wake lock); a charger is best practice for long shows, **not a requirement** (owner, 2026-11-28). Behaviour with the phone locked or Chrome in the background is **not verified** and is measured in V-A9. | Owner, 2026-11-28 |
 | A0b | Failed start: guests see STARTING SOON, then DELAYED, then the next show. | Owner, 2026-11-25 |
 | A0c | Chat stays open during automatic shows. | Owner, 2026-11-25 |
 | E1 | Name **SCHEDULE RUNNER** (code: `scheduleRunner`, table `runner_status`). The console already has AUTO (automatic bitrate, `autoPilot` in `GoLivePanel.tsx:102`), AUTO-PILOT and AUTO-MIX, so the name avoids a fourth AUTO word. | Owner, 2026-11-25 |
@@ -62,7 +63,7 @@ In the SCHEDULE tab, each upcoming show has a **FILES** row: `No files on this P
   Goa Classics 1998. That show will start when this one ends.").
 - Storage line: `Using 812 MB on this PC. Storage is protected` or, if the browser refused
   persistent storage, an amber `The browser may clear these files if the disk fills up.`
-- On a phone the row reads `FILES · assign on the broadcasting PC` (no ADD FILES: phones never play shows). On a PC without the files it reads `FILES · none on this PC` with ADD FILES.
+- On any device without the files it reads `FILES · none on this device` with ADD FILES. On a phone (A0d) the editor adds the keep-Chrome-in-front warning. A browser that cannot write files into its storage reads `FILES · this browser cannot keep files`.
 - With files: `FILES · 4 files · 37:05 · on this PC`.
 
 ### 4.2 Arming
@@ -165,7 +166,7 @@ If `runner_status.state` is on air, its heartbeat is over 5 minutes old, and the
 
 ## 9. Out of scope
 Cloud playout; push or e-mail alerts; automatic sign-in after a restart; mixing a live input
-device into an automatic show; assigning files from a phone; recurring shows.
+device into an automatic show; recurring shows. (Assigning files on a phone was out of scope until A0d.)
 
 ---
 

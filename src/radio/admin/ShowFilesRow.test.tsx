@@ -29,7 +29,7 @@ function setup(over: Partial<Parameters<typeof ShowFilesRow>[0]> = {}) {
   const lib = over.lib ?? makeLib(persisted(true));
   const onNeon = vi.fn(async () => true);
   const utils = render(
-    <ShowFilesRow show={SHOW} shows={[SHOW, NEXT]} lib={lib} durable assignHere onNeon={onNeon} {...over} />,
+    <ShowFilesRow show={SHOW} shows={[SHOW, NEXT]} lib={lib} durable onPhone={false} onNeon={onNeon} {...over} />,
   );
   return { lib, onNeon, ...utils };
 }
@@ -40,23 +40,30 @@ const open = async () => {
 const pick = (files: File[]) => fireEvent.change(screen.getByTestId('files-input'), { target: { files } });
 
 describe('ShowFilesRow, closed', () => {
-  it('says there are no files on this PC', async () => {
+  it('says there are no files on this device', async () => {
     setup();
-    expect(await screen.findByRole('button', { name: 'FILES · none on this PC' })).toHaveAttribute('aria-expanded', 'false');
+    expect(await screen.findByRole('button', { name: 'FILES · none on this device' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows the count and total length once files are assigned', async () => {
     const lib = makeLib();
     await lib.add('u1', [mp3('a_600.mp3'), mp3('b_1505.mp3')]);
     setup({ lib });
-    expect(await screen.findByRole('button', { name: 'FILES · 2 files · 35:05 · on this PC' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'FILES · 2 files · 35:05 · on this device' })).toBeInTheDocument();
   });
 
-  it('on a phone says files are assigned on the broadcasting PC, with no way to add them', async () => {
-    setup({ assignHere: false });
-    fireEvent.click(await screen.findByRole('button', { name: 'FILES · assign on the broadcasting PC' }));
-    expect(screen.getByText(/added on the PC that will play the show/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'ADD FILES' })).toBeNull();
+  it('on a phone (the backup broadcaster) files can be added too, with a warning to keep Chrome in front', async () => {
+    setup({ onPhone: true });
+    await open();
+    expect(screen.getByRole('button', { name: 'ADD FILES' })).toBeInTheDocument();
+    expect(screen.getByText(/keep Chrome in front from ARM to the show's end/)).toBeInTheDocument();
+    expect(screen.getByText(/Long show\? Plug in a charger\./)).toBeInTheDocument();
+  });
+
+  it('shows no phone warning on a PC', async () => {
+    setup();
+    await open();
+    expect(screen.queryByText(/keep Chrome in front/)).toBeNull();
   });
 
   it('says so plainly when this browser cannot keep files', async () => {
@@ -166,7 +173,7 @@ describe('ShowFilesRow, editor', () => {
   it('says the storage is protected, and how much it uses', async () => {
     setup();
     await open();
-    expect(await screen.findByText(/Using 812 MB on this PC\. Storage is protected\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Using 812 MB on this device\. Storage is protected\./)).toBeInTheDocument();
   });
 
   it('warns in amber when the browser would not protect the storage', async () => {
@@ -182,7 +189,7 @@ describe('ShowFilesRow, editor', () => {
     setup({ lib });
     await open();
     fireEvent.click(await screen.findByRole('button', { name: 'Move a 60 down' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not change the files on this PC.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not change the files on this device.');
   });
 
   it('keeps every control at the 44 px touch target and no em dash in the copy', async () => {

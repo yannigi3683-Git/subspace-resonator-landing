@@ -215,7 +215,7 @@ describe('SchedulePanel FILES (SCHEDULE RUNNER, Release 2)', () => {
   async function withFiles(overrides: Partial<ScheduleApi> = {}) {
     const lib = createShowFiles({ files: memoryFileStore(), meta: memoryMetaStore(), probe: async () => 60, storage: null });
     const api = makeApi(overrides);
-    const utils = render(<SchedulePanel schedule={api} getNow={() => NOW} deviceZone={ZONE} files={{ lib, durable: true, assignHere: true }} />);
+    const utils = render(<SchedulePanel schedule={api} getNow={() => NOW} deviceZone={ZONE} files={{ lib, durable: true, onPhone: false }} />);
     return { api, lib, ...utils };
   }
 
@@ -226,7 +226,7 @@ describe('SchedulePanel FILES (SCHEDULE RUNNER, Release 2)', () => {
 
   it('gives every upcoming show a FILES row, and past shows none', async () => {
     await withFiles();
-    expect(await screen.findAllByRole('button', { name: 'FILES · none on this PC' })).toHaveLength(3);
+    expect(await screen.findAllByRole('button', { name: 'FILES · none on this device' })).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: /past \(1\)/i }));
     expect(screen.getAllByRole('button', { name: /^FILES/ })).toHaveLength(3);
   });
@@ -243,7 +243,7 @@ describe('SchedulePanel FILES (SCHEDULE RUNNER, Release 2)', () => {
     const { lib } = await withFiles();
     await lib.add('u3', [mp3('a.mp3')]);
     fireEvent.click(screen.getByRole('button', { name: 'Delete Subspace Theory Live' }));
-    expect(screen.getByText(/Its files on this PC are removed too\./)).toBeTruthy();
+    expect(screen.getByText(/Its files on this device are removed too\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'DELETE' }));
     await waitFor(async () => expect(await lib.list('u3')).toEqual([]));
   });
@@ -261,8 +261,8 @@ describe('SchedulePanel FILES (SCHEDULE RUNNER, Release 2)', () => {
     const lib = createShowFiles({ files: memoryFileStore(), meta: memoryMetaStore(), probe: async () => 60, storage: null });
     await lib.add('gone', [mp3('a.mp3')]);
     await lib.add('u1', [mp3('b.mp3')]);
-    render(<SchedulePanel schedule={makeApi()} getNow={() => NOW} deviceZone={ZONE} files={{ lib, durable: true, assignHere: true }} />);
-    expect(await screen.findByText('Files for 1 show that is deleted or long past are still on this PC.')).toBeTruthy();
+    render(<SchedulePanel schedule={makeApi()} getNow={() => NOW} deviceZone={ZONE} files={{ lib, durable: true, onPhone: false }} />);
+    expect(await screen.findByText('Files for 1 show that is deleted or long past are still on this device.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'REMOVE THEM' }));
     await waitFor(() => expect(screen.queryByText(/deleted or long past/)).toBeNull());
     expect(await lib.list('gone')).toEqual([]);

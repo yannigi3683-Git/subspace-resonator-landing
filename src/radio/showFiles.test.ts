@@ -57,7 +57,7 @@ describe('showFiles: adding', () => {
     };
     const { lib, files } = setup({ files: broken });
     const res = await lib.add('show1', [file('good.mp3'), file('full.mp3')]);
-    expect(res.failed).toEqual([{ name: 'full.mp3', reason: 'Not enough space on this PC' }]);
+    expect(res.failed).toEqual([{ name: 'full.mp3', reason: 'Not enough space on this device' }]);
     expect((await lib.list('show1')).map((e) => e.fileName)).toEqual(['good.mp3']);
     expect(await files.keys()).toEqual(['show1/f1']);
   });

@@ -100,21 +100,21 @@ afterEach(() => {
 });
 
 describe('AdminConsole', () => {
-  it('hands the schedule tab this PC\'s show file storage, and lets a mouse PC assign files', () => {
+  it('hands the schedule tab this device\'s show file storage; a mouse PC gets no phone warning', () => {
     render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
     fireEvent.click(screen.getByText('SCHEDULE'));
-    const files = panelState.props?.files as { lib: unknown; durable: boolean; assignHere: boolean };
+    const files = panelState.props?.files as { lib: unknown; durable: boolean; onPhone: boolean };
     expect(files.lib).toBeTruthy();
-    expect(files.assignHere).toBe(true);
+    expect(files.onPhone).toBe(false);
   });
 
-  it('on a touch-first device (phone, tablet) files are assigned on the broadcasting PC instead', () => {
+  it('on a touch-first device (phone, tablet) the schedule tab is told, so it can warn to keep Chrome in front', () => {
     const before = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)' })) as unknown as typeof window.matchMedia;
     try {
       render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
       fireEvent.click(screen.getByText('SCHEDULE'));
-      expect((panelState.props?.files as { assignHere: boolean }).assignHere).toBe(false);
+      expect((panelState.props?.files as { onPhone: boolean }).onPhone).toBe(true);
     } finally {
       window.matchMedia = before;
     }

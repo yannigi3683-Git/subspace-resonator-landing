@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react';
 import type { ShowFileEntry, ShowFiles, StorageInfo } from '../showFiles';
 import { ISRAEL, overrun, type NeonMode, type Show } from '../scheduleRules';
@@ -13,12 +13,12 @@ interface Props {
   shows: Show[];
   lib: ShowFiles;
   durable: boolean;
-  assignHere: boolean;
+  onPhone: boolean;
   onNeon: (mode: NeonMode) => Promise<boolean>;
 }
 
 const ROW_DRAG = 'text/x-show-file';
-const FAILED = 'Could not change the files on this PC.';
+const FAILED = 'Could not change the files on this device.';
 const SQ = 'w-11 h-11 border border-border inline-flex items-center justify-center text-muted-foreground disabled:opacity-30 disabled:border-transparent';
 const BTN = 'font-mono text-[11px] tracking-widest min-h-[44px] border';
 
@@ -27,7 +27,7 @@ const hhmmIsrael = (ms: number) =>
 const clock = (ms: number) => formatSetClock(ms / 1000);
 const plural = (n: number) => `${n} file${n === 1 ? '' : 's'}`;
 
-export default function ShowFilesRow({ show, shows, lib, durable, assignHere, onNeon }: Props) {
+export default function ShowFilesRow({ show, shows, lib, durable, onPhone, onNeon }: Props) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<ShowFileEntry[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -36,7 +36,7 @@ export default function ShowFilesRow({ show, shows, lib, durable, assignHere, on
   const [problem, setProblem] = useState<string | null>(null);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
   const alive = useRef(true);
-  const canEdit = assignHere && durable;
+  const canEdit = durable;
 
   const refresh = useCallback(async () => {
     try {
@@ -116,13 +116,11 @@ export default function ShowFilesRow({ show, shows, lib, durable, assignHere, on
   const late = entries.length ? overrun(show, totalMs, shows) : null;
   const neon: NeonMode = show.neon_mode ?? 'tracks';
   // Parts, not one string, so a narrow screen wraps only between parts ("on / this PC" read badly).
-  const parts = !assignHere
-    ? ['FILES', 'assign on the broadcasting PC']
-    : !durable
-      ? ['FILES', 'this browser cannot keep files']
-      : entries.length
-        ? ['FILES', plural(entries.length), clock(totalMs), 'on this PC']
-        : ['FILES', 'none on this PC'];
+  const parts = !durable
+    ? ['FILES', 'this browser cannot keep files']
+    : entries.length
+      ? ['FILES', plural(entries.length), clock(totalMs), 'on this device']
+      : ['FILES', 'none on this device'];
   const usageMb = storage?.usage != null ? Math.round(storage.usage / (1024 * 1024)) : null;
 
   return (
@@ -130,19 +128,18 @@ export default function ShowFilesRow({ show, shows, lib, durable, assignHere, on
       <button type="button" aria-expanded={open} aria-label={parts.join(' · ')} onClick={() => setOpen((o) => !o)}
         className={`${BTN} px-3 text-left flex items-center justify-between gap-2 ${canEdit && entries.length ? 'border-emerald-500/60 text-emerald-300' : 'border-dashed border-border text-muted-foreground'}`}>
         <span className="min-w-0">
-          {parts.map((p, i) => <span key={p}>{i > 0 && ' · '}<span className="whitespace-nowrap">{p}</span></span>)}
+          {parts.map((p, i) => (
+            <Fragment key={p}>
+              {i > 0 && ' '}<span className="whitespace-nowrap">{p}{i < parts.length - 1 ? ' ·' : ''}</span>
+            </Fragment>
+          ))}
         </span>
         {open ? <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
       </button>
 
-      {open && !assignHere && (
-        <p className="font-mono text-[11px] text-muted-foreground border border-border p-3 leading-relaxed">
-          Files are added on the PC that will play the show. Open the console there.
-        </p>
-      )}
-      {open && assignHere && !durable && (
+      {open && !durable && (
         <p className="font-mono text-[11px] text-amber-400 border border-amber-500/60 p-3 leading-relaxed">
-          This browser cannot keep show files. Use Chrome on the PC that will play the show.
+          This browser cannot keep show files. Use Chrome on the device that will play the show.
         </p>
       )}
 
@@ -150,6 +147,12 @@ export default function ShowFilesRow({ show, shows, lib, durable, assignHere, on
         <div data-testid="files-editor" className="border border-border p-3 flex flex-col gap-3 bg-white/[0.02]"
           onDragOver={(ev) => { if (Array.from(ev.dataTransfer?.types ?? []).includes('Files')) ev.preventDefault(); }}
           onDrop={onEditorDrop}>
+          {onPhone && (
+            <p className="font-mono text-[11px] text-amber-400 flex gap-2 leading-relaxed">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>Phone: keep Chrome in front from ARM to the show&apos;s end. The screen stays on by itself. Long show? Plug in a charger.</span>
+            </p>
+          )}
           {problem && (
             <p role="alert" className="font-mono text-[11px] text-red-400 border border-red-500/60 bg-red-500/10 p-2 leading-relaxed flex gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
@@ -237,8 +240,8 @@ export default function ShowFilesRow({ show, shows, lib, durable, assignHere, on
           )}
           {storage && (
             <p className="font-mono text-[10px] leading-relaxed text-muted-foreground">
-              Copied into the console&apos;s storage on this PC, nothing is uploaded.
-              {usageMb !== null && ` Using ${usageMb} MB on this PC.`}
+              Copied into the console&apos;s storage on this device, nothing is uploaded.
+              {usageMb !== null && ` Using ${usageMb} MB on this device.`}
               {storage.persisted && ' Storage is protected.'}
             </p>
           )}

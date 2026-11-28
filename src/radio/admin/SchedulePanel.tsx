@@ -12,7 +12,7 @@ import {
 export interface ScheduleFiles {
   lib: ShowFiles;
   durable: boolean;
-  assignHere: boolean;
+  onPhone: boolean;
 }
 
 interface Props {
@@ -128,7 +128,7 @@ export default function SchedulePanel({ schedule, getNow = Date.now, deviceZone,
 
   // Copies whose show is deleted or older than the five past shows the host sees. Never a show in
   // this list, so a show on air (aired, so past) keeps its files while they play.
-  const canKeepFiles = !!files && files.durable && files.assignHere;
+  const canKeepFiles = !!files && files.durable;
   const showIds = shows.map((s) => s.id).join(',');
   useEffect(() => {
     if (!files || !canKeepFiles) return;
@@ -237,7 +237,7 @@ export default function SchedulePanel({ schedule, getNow = Date.now, deviceZone,
         {confirming && (
           <>
             <p className="font-mono text-[11px] text-red-400">
-              Delete this show? Guests stop seeing it within a minute.{canKeepFiles ? ' Its files on this PC are removed too.' : ''}
+              Delete this show? Guests stop seeing it within a minute.{canKeepFiles ? ' Its files on this device are removed too.' : ''}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => handleDelete(s.id)} className={`${BTN} border-red-500 text-red-400 bg-red-500/10`}>DELETE</button>
@@ -246,7 +246,7 @@ export default function SchedulePanel({ schedule, getNow = Date.now, deviceZone,
           </>
         )}
         {files && !isPast && !confirming && (
-          <ShowFilesRow show={s} shows={shows} lib={files.lib} durable={files.durable} assignHere={files.assignHere}
+          <ShowFilesRow show={s} shows={shows} lib={files.lib} durable={files.durable} onPhone={files.onPhone}
             onNeon={(neon_mode) => schedule.update(s.id, { neon_mode })} />
         )}
       </div>
@@ -294,7 +294,7 @@ export default function SchedulePanel({ schedule, getNow = Date.now, deviceZone,
       {orphans.length > 0 && (
         <div className="flex flex-col gap-2 border border-border p-3">
           <p className="font-mono text-[11px] text-muted-foreground leading-relaxed">
-            Files for {orphans.length} {orphans.length === 1 ? 'show that is' : 'shows that are'} deleted or long past are still on this PC.
+            Files for {orphans.length} {orphans.length === 1 ? 'show that is' : 'shows that are'} deleted or long past are still on this device.
           </p>
           <button type="button" onClick={() => void clearOrphans()} className={`${BTN} border-border text-muted-foreground hover:text-white hover:border-primary`}>
             REMOVE THEM
