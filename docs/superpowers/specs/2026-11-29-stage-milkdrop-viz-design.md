@@ -30,7 +30,7 @@ heaviest GPU cost). Mockups: `docs/superpowers/mockups/2026-11-29-milkdrop-viz/`
   context for the component's life (no create/destroy per cycle: browsers cap live contexts).
   The rAF loop runs only while `sceneOpacity > 0`; switching scene clears the feedback buffers.
   24fps cap, 0.75 x min(devicePixelRatio, 2) resolution.
-- **Footprint:** the canvas is 0.6 x the circle box (the PsyViz drawing's footprint), centred,
+- **Footprint (amended 2026-11-29 after the owner's phone test: at 0.6 both scenes, the eye most, read smaller than PsyViz):** the canvas is 0.72 x the circle box, Cosmic eye drawn at 1.33x (`EYE_SCALE .75`); was 0.6 x the circle box (the PsyViz drawing's footprint), centred,
   masked `radial-gradient(closest-side, #000 62%, transparent 96%)` (design-critic: the visible edge then matches the PsyViz flower), so the centre never swells
   or shrinks at a change and stays clear of the crowd. Opacity 0.9 on phones, 0.85 from 768px wide
   and 501px tall. The circle's geometry (`hybridViz`) and the crowd's obstacle are unchanged.

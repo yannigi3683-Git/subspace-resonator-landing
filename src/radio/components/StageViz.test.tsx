@@ -17,14 +17,14 @@ describe('StageViz', () => {
     expect(psyCanvas(container)).not.toBeNull();
   });
 
-  it('draws the scene in the PsyViz footprint (60% of the circle), masked soft at the edge', () => {
+  it('draws the scene in the PsyViz footprint (72% of the circle, so its masked edge lands on the PsyViz drawing), masked soft at the edge', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const { getByTestId } = render(<StageViz />);
     const c = getByTestId('stage-scene');
-    expect(c.style.left).toBe('20%');
-    expect(c.style.top).toBe('20%');
-    expect(c.style.width).toBe('60%');
-    expect(c.style.height).toBe('60%');
+    expect(c.style.left).toBe('14%');
+    expect(c.style.top).toBe('14%');
+    expect(c.style.width).toBe('72%');
+    expect(c.style.height).toBe('72%');
     expect(c.style.opacity).toBe('0');
     expect(c.getAttribute('aria-hidden')).toBe('true');
   });

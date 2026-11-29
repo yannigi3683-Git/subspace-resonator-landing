@@ -41,6 +41,7 @@ void main(){
   gl_FragColor=vec4(max(col,prev*FB.z-.004),1.);
 }`;
 
+// EYE_SCALE < 1 enlarges the eye: at 1 its iris was about 60% the width of PsyViz (owner, 2026-11-29).
 // Cosmic eye. Audio inputs fixed (kick 0, bass .35, high .3); the kick-burst sparks fire per ray instead (below), since
 // a timed burst would be a fake beat. The outer ring leans violet and +25% so it reads against
 // Acid Melt's magenta (design-critic, 2026-11-29). Its motion came from the music, so on a real
@@ -48,8 +49,10 @@ void main(){
 // flows outward, the pupil breathes, and the sparks stream out again, each ray on its own phase
 // (staggered by its hash) so they never fire together like a beat.
 const EYE = `
+#define EYE_SCALE .75
 const vec3 FB=vec3(.06,.03,.86);
 vec3 scene(vec2 uv){
+  uv*=EYE_SCALE;
   float r=length(uv)+1e-4, a=atan(uv.y,uv.x);
   float pupil=.077+.014*sin(uT*.7), iris=.2805+.012*sin(uT*.45+1.);
   vec2 p=uv*rot(3.*log(r+.02)-uT*1.6);
@@ -259,10 +262,10 @@ export function StageViz() {
           ref={canvasRef}
           className="absolute pointer-events-none"
           style={{
-            left: '20%',
-            top: '20%',
-            width: '60%',
-            height: '60%',
+            left: '14%',
+            top: '14%',
+            width: '72%',
+            height: '72%',
             opacity: 0,
             borderRadius: '50%',
             WebkitMaskImage: 'radial-gradient(closest-side, #000 62%, transparent 96%)',
