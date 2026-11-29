@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runner test session 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field test sheet for one owner, calm and exact, every step one action.
+   IDEA: the printed checklist a sound engineer clips to the desk before a show.
+   PICTURE: the show's timeline (checks, on air, music, end) drawn large at the top.
+   COLOUR and TYPE: cobalt strip, white sheet, black ink, pale zones; Space Grotesk + Inter.
+   LAYOUT: title strip, timeline, then parts A to F as numbered steps, results form last. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111318,#e8ebf5);--mute:light-dark(#4b5160,#a3a9bb);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d3d9ea,#273050);--cobalt:#1240e0;--cob-ink:light-dark(#1240e0,#8ea8ff);--warn:light-dark(#8a4b00,#ffc074);--warn-bg:light-dark(#fff4e3,#2a1e0c);--ok:light-dark(#0b6b3a,#7fe0a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,5vw,46px);font-weight:600}
+h2{font-size:26px;font-weight:600;margin-bottom:6px}
+h3{font-size:18px;font-weight:600;margin:22px 0 6px}
+a{color:var(--cob-ink)}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+code{overflow-wrap:anywhere}
+.strip{background:var(--cobalt);color:#fff;padding:14px max(5vw,16px);font:600 15px "Space Grotesk",sans-serif;display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.strip span{opacity:.85;font-weight:500}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1000px;margin:0 auto}
+.lead{font-size:17px;max-width:66ch;color:var(--mute);margin:12px 0 0}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px;margin-top:22px}
+.links a{display:block;padding:12px 14px;border:1.5px solid var(--cobalt);text-decoration:none;color:var(--ink);min-height:44px}
+.links b{display:block;font-family:"Space Grotesk",sans-serif;color:var(--cob-ink)}
+.links small{display:block;color:var(--mute);overflow-wrap:anywhere;font-size:13px}
+.tl{margin-top:28px;background:var(--zone);padding:20px;border:1px solid var(--line)}
+.tl ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;position:relative}
+.tl li{padding:34px 10px 0 0;position:relative}
+.tl li::before{content:"";position:absolute;top:10px;left:0;right:0;height:3px;background:var(--line)}
+.tl li::after{content:"";position:absolute;top:3px;left:0;width:17px;height:17px;border-radius:50%;background:var(--bg);border:3px solid var(--cobalt)}
+.tl li.hot::after{background:var(--cobalt)}
+.tl .t{font:600 20px "Space Grotesk",sans-serif;white-space:nowrap}
+.tl .d{font-size:14px;color:var(--mute)}
+.warn{background:var(--warn-bg);border-left:4px solid var(--warn);padding:14px 16px;margin:20px 0;color:var(--ink)}
+.warn b{color:var(--warn)}
+.part{border-top:1px solid var(--line)}
+.meta{color:var(--mute);font-size:14px;margin:0 0 10px}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0 0}
+ol.steps>li{counter-increment:s;position:relative;padding:12px 0 12px 54px;border-bottom:1px dashed var(--line)}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:10px;width:36px;height:36px;display:grid;place-items:center;border:2px solid var(--cobalt);font:600 16px "Space Grotesk",sans-serif;color:var(--cob-ink)}
+ol.steps>li.done::before{content:"\2713";background:var(--cobalt);color:#fff}
+.tick{float:right;margin-left:12px;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);background:transparent;color:var(--mute);font:600 13px Inter,sans-serif;cursor:pointer}
+li.done .tick{color:var(--ok);border-color:var(--ok)}
+.expect{display:block;margin-top:6px;color:var(--ok);font-size:15px}
+.expect::before{content:"You should see: ";font-weight:600}
+.code{position:relative;margin:10px 0}
+.code pre{background:var(--zone);border:1px solid var(--line);padding:14px;margin:0;overflow:auto;max-height:340px;white-space:pre}
+.copy{position:absolute;top:6px;right:6px;min-height:44px;padding:0 16px;background:var(--cobalt);color:#fff;border:0;font:600 14px Inter,sans-serif;cursor:pointer}
+.k{display:inline-block;border:1px solid var(--line);padding:0 6px;font:600 14px "JetBrains Mono",monospace;white-space:nowrap}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
+.form{display:grid;gap:14px;margin-top:16px}
+.form label{display:grid;gap:4px;font-weight:600;font-size:15px}
+.form input,.form textarea{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+.form fieldset{border:1px solid var(--line);padding:14px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.form legend{font:600 16px "Space Grotesk",sans-serif;padding:0 6px}
+.big{min-height:48px;padding:0 22px;background:var(--cobalt);color:#fff;border:0;font:600 16px Inter,sans-serif;cursor:pointer;justify-self:start}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:700px){.tl ol{grid-template-columns:1fr;gap:6px}.tl li{padding:2px 0 8px 34px}.tl li::before{top:0;bottom:0;left:7px;width:3px;height:auto;right:auto}.tl li::after{top:4px}ol.steps>li{padding-left:48px}}
+@media (prefers-reduced-motion:no-preference){ol.steps>li::before{transition:background .2s}}
+</style>
+</head>
+<body>
+<div class="strip">SUBSPACE RADIO · RELEASE 2 · SCHEDULE RUNNER <span>Test session 1 · preview only, nothing goes to the live site</span></div>
+
+<header class="band"><div class="wrap">
+  <h1>Three test shows that start and end by themselves</h1>
+  <p class="lead">About 2 hours. Part A and B make the database ready (once). Parts C, D and E are three short TEST shows: one from the PC with the window open, one from the PC while it is locked and repeating a track, one from your Android phone. Tick each step as you go; the ticks stay on this device.</p>
+  <div class="links">
+    <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin"><b>Host console (preview)</b><small>https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin</small></a>
+    <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio"><b>Guest room (preview)</b><small>https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio</small></a>
+    <a href="https://supabase.com/dashboard/project/lgcmbmlapksmdbkhkyyv/sql/new"><b>Supabase SQL editor</b><small>supabase.com/dashboard/project/lgcmbmlapksmdbkhkyyv/sql/new</small></a>
+    <a href="https://time.is/Jerusalem"><b>Exact Israel clock, with seconds</b><small>time.is/Jerusalem</small></a>
+  </div>
+  <div class="tl" aria-label="What happens around a scheduled show">
+    <ol>
+      <li><div class="t">ARM</div><div class="d">any time before. One click on the PC or phone holding the files.</div></li>
+      <li><div class="t">−10 min</div><div class="d">Checks. The bar says <i>Checks OK</i>.</div></li>
+      <li class="hot"><div class="t">−45 s</div><div class="d">Goes ON AIR, silent. Guests move from the countdown to the entry gate.</div></li>
+      <li class="hot"><div class="t">Start time</div><div class="d">The first file plays. Guests hear it about 3 s later.</div></li>
+      <li><div class="t">+30 s</div><div class="d">after the last file (or at END AT with REPEAT) the show ends by itself.</div></li>
+    </ol>
+  </div>
+  <div class="warn"><b>The preview uses the real station.</b> A TEST show appears on the real <code>/radio</code> page, and when it goes on air, anyone waiting there sees it. So: start only when no real show is planned for the next 3 hours, call every show <b>TEST</b>, and delete them at the end (Part F). If the restreamer is running on the PC, it will pick the TEST shows up too. That is fine.</div>
+</div></header>
+
+<section class="band part" id="a"><div class="wrap">
+  <h2>A. Database change (once, about 10 min)</h2>
+  <p class="meta">On the PC. The station must be OFF AIR.</p>
+  <ol class="steps">
+    <li data-k="a1">Open the <a href="https://supabase.com/dashboard/project/lgcmbmlapksmdbkhkyyv/sql/new">Supabase SQL editor</a> (sign in if it asks).</li>
+    <li data-k="a2">Copy this check, paste it into the editor, press <span class="k">Run</span>. It only reads, it changes nothing.
+      <div class="code"><button class="copy" type="button">Copy</button><pre>select 'pg_cron' as what, count(*)::text as result from pg_extension where extname = 'pg_cron'
+union all
+select 'runner policies', count(*)::text from pg_policies where tablename = 'runner_status';</pre></div>
+      <span class="expect">pg_cron 1 and runner policies 0. If you see anything else, stop and send me a screenshot.</span></li>
+    <li data-k="a3">Clear the editor. Copy the whole change below, paste it, press <span class="k">Run</span>.
+      <div class="code"><button class="copy" type="button">Copy</button><pre>-- Radio SCHEDULE RUNNER, Release 2: database changes for the live project.
+-- Paste into the Supabase SQL editor OFF AIR, far from any scheduled show. Every statement is
+-- safe to run twice. Mirrors supabase/radio-schema.sql (sections 2, 2b, 6b, 7, 10 and 11). Kept
+-- outside supabase/ so grants.test.ts does not read the same grants twice.
+--
+-- Effect on broadcasts: none until a console is armed. Nothing here changes station, chat or
+-- presence rules. The watchdog job runs every minute and does nothing unless SCHEDULE RUNNER
+-- said it was on air and then went silent for 5 minutes.
+--
+-- Step 0 first (read only), and paste the results back:
+--   select extname from pg_extension where extname = 'pg_cron';      -- expect one row
+--   select policyname from pg_policies where tablename = 'runner_status';  -- expect none yet
+
+-- SCHEDULE RUNNER (Release 2): what the neon line shows during an automatic show.
+alter table scheduled_shows add column if not exists neon_mode text not null default 'tracks'
+  check (neon_mode in ('tracks', 'title'));
+-- REPEAT (owner, 2026-11-28): null = play the files once; a time = loop them and end the show then.
+-- No check against starts_at on purpose: moving a show's start later must not make its save fail.
+-- The console refuses an END AT before the start, and the runner plays such a show once.
+alter table scheduled_shows add column if not exists repeat_until timestamptz;
+
+-- 2b. SCHEDULE RUNNER status (singleton). The armed console holds a lease (a random id made per
+-- tab, held only in memory) and beats every minute; the host's phone reads it. Writes go only
+-- through the runner_* functions below, which use the server clock, so there is no write grant.
+-- broadcast_started_at is station.live_session.startedAt, kept as text and compared as text:
+-- a host reconnect keeps startedAt but mints a new cfSessionId (spec cycle A9.1).
+create table if not exists runner_status (
+  id boolean primary key default true check (id),
+  lease_id uuid,
+  device_label text check (char_length(device_label) &lt;= 40),
+  armed boolean not null default false,
+  heartbeat_at timestamptz,
+  state text not null default 'off'
+    check (state in ('off','armed','preflight','starting','on_air','ending','failed')),
+  next_show_id uuid,
+  broadcast_started_at text check (char_length(broadcast_started_at) &lt;= 40),
+  message text check (char_length(message) &lt;= 200),
+  updated_at timestamptz not null default now()
+);
+insert into runner_status (id) values (true) on conflict do nothing;
+alter table runner_status enable row level security;
+
+-- 6b. SCHEDULE RUNNER lease. Security definer with an explicit gate: the host with 2FA, or the
+-- service role (which can write the table directly anyway; allowing it here is what lets
+-- `rls-probe.mjs --selftest` prove the probe can catch a call that went through).
+create or replace function runner_caller_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select is_admin_aal2() or coalesce(auth.jwt()-&gt;&gt;'role', '') = 'service_role'
+$$;
+
+-- Arm: succeeds only if the lease is free, disarmed, already this tab's, or its holder has not
+-- beaten for 3 minutes. False means another console holds it.
+create or replace function runner_claim(_lease_id uuid, _label text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not runner_caller_ok() then raise exception 'not allowed' using errcode = '42501'; end if;
+  update runner_status
+     set lease_id = _lease_id, device_label = left(coalesce(_label, ''), 40), armed = true,
+         heartbeat_at = now(), state = 'armed', message = null, updated_at = now()
+   where id and (lease_id is null or lease_id = _lease_id or not armed
+                 or heartbeat_at is null or heartbeat_at &lt; now() - interval '3 minutes');
+  get diagnostics n = row_count;
+  return n = 1;
+end $$;
+
+-- Heartbeat, once a minute from the armed tab. False means the lease was lost: disarm.
+create or replace function runner_beat(_lease_id uuid, _state text, _next uuid, _broadcast text, _message text)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not runner_caller_ok() then raise exception 'not allowed' using errcode = '42501'; end if;
+  update runner_status
+     set heartbeat_at = now(), state = _state, next_show_id = _next,
+         broadcast_started_at = left(_broadcast, 40), message = left(_message, 200), updated_at = now()
+   where id and armed and lease_id = _lease_id;
+  get diagnostics n = row_count;
+  return n = 1;
+end $$;
+
+-- DISARM (and best effort on page unload).
+create or replace function runner_release(_lease_id uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not runner_caller_ok() then raise exception 'not allowed' using errcode = '42501'; end if;
+  update runner_status
+     set armed = false, lease_id = null, state = 'off', next_show_id = null, updated_at = now()
+   where id and lease_id = _lease_id;
+  get diagnostics n = row_count;
+  return n = 1;
+end $$;
+
+-- Watchdog (pg_cron, every minute, section 11). Ends a show only when the runner said it was on
+-- air, has not beaten for 5 minutes, and the station still holds the runner's OWN broadcast, so a
+-- manual show is never touched. Same row change as END BROADCAST. Not callable from the browser.
+create or replace function runner_watchdog() returns void
+language plpgsql security definer set search_path = public as $$
+declare stale runner_status;
+begin
+  select * into stale from runner_status
+   where id and state in ('starting','on_air','ending')
+     and broadcast_started_at is not null
+     and heartbeat_at &lt; now() - interval '5 minutes';
+  if not found then return; end if;
+  update station set mode = 'off', live_session = null
+   where id and mode = 'live' and live_session-&gt;&gt;'startedAt' = stale.broadcast_started_at;
+  if found then
+    update runner_status
+       set state = 'failed', armed = false, updated_at = now(),
+           message = 'Watchdog ended the show: no heartbeat for 5 min'
+     where id;
+  end if;
+end $$;
+
+drop policy if exists runner_read on runner_status;
+create policy runner_read on runner_status for select using (is_admin_aal2());
+
+-- SCHEDULE RUNNER: the host's phone and console read the row (RLS: admin with 2FA). No write
+-- grant: the lease changes only through the functions. New functions are executable by PUBLIC
+-- by default, so each one is revoked first and granted back only where it is meant to be.
+grant select on runner_status to authenticated;
+grant all on runner_status to service_role;
+revoke all on function runner_caller_ok() from public, anon;
+revoke all on function runner_claim(uuid, text) from public, anon;
+revoke all on function runner_beat(uuid, text, uuid, text, text) from public, anon;
+revoke all on function runner_release(uuid) from public, anon;
+revoke all on function runner_watchdog() from public, anon, authenticated;
+grant execute on function runner_caller_ok() to authenticated, service_role;
+grant execute on function runner_claim(uuid, text) to authenticated, service_role;
+grant execute on function runner_beat(uuid, text, uuid, text, text) to authenticated, service_role;
+grant execute on function runner_release(uuid) to authenticated, service_role;
+grant execute on function runner_watchdog() to service_role;
+
+-- SCHEDULE RUNNER watchdog, every minute (spec 6.2). Nested so cron.job is only read when
+-- pg_cron exists, and loud when it does not: without it a crashed console leaves a silent live room.
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if not exists (select 1 from cron.job where jobname = 'runner_watchdog') then
+      perform cron.schedule('runner_watchdog', '* * * * *', 'select public.runner_watchdog()');
+    end if;
+  else
+    raise notice 'pg_cron is not enabled: the SCHEDULE RUNNER watchdog is NOT scheduled';
+  end if;
+end $$;
+
+-- Check afterwards (paste the results back):
+--   select policyname, cmd, permissive, qual from pg_policies where tablename = 'runner_status';
+--     expect exactly one: runner_read, SELECT, PERMISSIVE, is_admin_aal2()
+--   select grantee, privilege_type from information_schema.role_table_grants where table_name = 'runner_status';
+--     expect authenticated SELECT, plus service_role; no INSERT/UPDATE/DELETE for anon or authenticated
+--   select jobname, schedule from cron.job where jobname = 'runner_watchdog';   -- expect '* * * * *'
+--   select id, armed, state from runner_status;                                 -- expect t, f, off
+-- Then run the security probe: node scripts/rls-probe.mjs (all PASS) and --selftest (SELFTEST OK).</pre></div>
+      <span class="expect">Success. No rows returned. (Safe to run twice if you are unsure it ran.)</span></li>
+    <li data-k="a4">Clear the editor. Copy this after-check, paste, <span class="k">Run</span>, and <b>send me a screenshot</b> of the result.
+      <div class="code"><button class="copy" type="button">Copy</button><pre>select 'policy' as what, policyname || ' ' || cmd || ' ' || permissive || ' ' || coalesce(qual, '') as result
+  from pg_policies where tablename = 'runner_status'
+union all
+select 'grant', grantee || ' ' || privilege_type
+  from information_schema.role_table_grants where table_name = 'runner_status'
+union all
+select 'watchdog', jobname || ' ' || schedule from cron.job where jobname = 'runner_watchdog'
+union all
+select 'row', 'armed=' || armed || ' state=' || state from runner_status;</pre></div>
+      <span class="expect">one policy line <code>runner_read SELECT PERMISSIVE is_admin_aal2()</code>, a <code>watchdog runner_watchdog * * * * *</code> line, a <code>row armed=false state=off</code> line, and grant lines. I read the grant lines for you.</span></li>
+  </ol>
+</div></section>
+
+<section class="band part" id="b"><div class="wrap">
+  <h2>B. Security check (once, about 5 min)</h2>
+  <p class="meta">On the PC, in PowerShell, inside your <code>subspace-resonator-landing</code> folder (the one with the <code>.env</code> file). Still OFF AIR: the check refuses to run while live.</p>
+  <ol class="steps">
+    <li data-k="b1">Fetch the new code (this only changes your local folder, not the website):
+      <div class="code"><button class="copy" type="button">Copy</button><pre>git fetch origin
+git switch feat/radio-schedule-runner
+git pull --ff-only</pre></div>
+      <span class="expect">the last line says it is up to date or lists changed files. No error.</span></li>
+    <li data-k="b2">Run the attack test:
+      <div class="code"><button class="copy" type="button">Copy</button><pre>node scripts/rls-probe.mjs</pre></div>
+      <span class="expect">every line PASS, last line <code>ALL nn PROBES PASS</code>.</span></li>
+    <li data-k="b3">Run its self-test (proves the test above can catch a hole):
+      <div class="code"><button class="copy" type="button">Copy</button><pre>node scripts/rls-probe.mjs --selftest</pre></div>
+      <span class="expect">last line <code>SELFTEST OK: all nn checks caught the privileged writes</code>.</span></li>
+    <li data-k="b4">Copy the last line of each run into the results form at the bottom. Then go back to your usual branch whenever you like: <code>git switch master</code>.</li>
+  </ol>
+</div></section>
+
+<section class="band part" id="c"><div class="wrap">
+  <h2>C. Test 1: PC, window open, play once (about 30 min)</h2>
+  <p class="meta">Have ready: two short tracks on the PC, about 6 to 8 minutes together. Phone in your hand as the guest.</p>
+  <ol class="steps">
+    <li data-k="c1">On the PC, open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin">host console</a> and sign in (e-mail, password, 2FA code). Do not press GO LIVE.</li>
+    <li data-k="c2">Tab <span class="k">SCHEDULE</span>. Under NEW SHOW: title <code>TEST 1</code>, start time <b>15 minutes from now</b>. Press <span class="k">ADD TO SCHEDULE</span>.</li>
+    <li data-k="c3">On the TEST 1 row press <span class="k">FILES</span>, then <span class="k">ADD FILES</span> and pick the two tracks. Leave NEON SHOWS on <span class="k">TRACK NAMES</span> and PLAYBACK on <span class="k">PLAY ONCE</span>.
+      <span class="expect">both tracks with their lengths and a total.</span></li>
+    <li data-k="c4">In the SCHEDULE RUNNER bar at the top press <span class="k">ARM</span>.
+      <span class="expect">SCHEDULE RUNNER ARMED, <i>Next: TEST 1 at HH:MM Israel</i>.</span></li>
+    <li data-k="c5">On the phone, open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>. Do not sign in.
+      <span class="expect">the countdown to TEST 1.</span></li>
+    <li data-k="c6">Leave the console window open and in front. Open <a href="https://time.is/Jerusalem">time.is</a> on the phone or a second screen and note, to the second:
+      when the bar says <i>Checks OK</i> (around 10 min before), when it turns <b>ON AIR</b> (aim: 45 s before the start), and when the first track starts moving under WHAT'S GOING OUT on the <span class="k">BROADCAST</span> tab (aim: the start time, give or take 2 s). Switch to that tab after the bar says Checks OK; the bar stays on every tab.</li>
+    <li data-k="c7">On the phone: when the gate appears, enter and listen. Note the track name in neon under the DJ.</li>
+    <li data-k="c8">Wait. About 30 s after the second track ends the show should end by itself.
+      <span class="expect">the bar back to ARMED with <i>Last: TEST 1 ended HH:MM, chat log saved</i>, a chat log file in Downloads, and the phone back on the standby screen.</span></li>
+  </ol>
+</div></section>
+
+<section class="band part" id="d"><div class="wrap">
+  <h2>D. Test 2: PC locked, REPEAT chosen at ARM (about 30 min)</h2>
+  <p class="meta">Have ready: one track of 3 to 4 minutes. This test sets REPEAT on the ARM bar, the option you asked for.</p>
+  <ol class="steps">
+    <li data-k="d1">SCHEDULE tab, NEW SHOW: <code>TEST 2</code>, start <b>15 minutes from now</b>, ADD TO SCHEDULE. A note saying TEST 1 starts nearby is expected: you can still save.</li>
+    <li data-k="d2">TEST 2 row: <span class="k">FILES</span>, <span class="k">ADD FILES</span>, pick the one track. Leave PLAYBACK alone here.</li>
+    <li data-k="d3">In the SCHEDULE RUNNER bar at the top (still ARMED from Test 1, no need to ARM again), under PLAYBACK press <span class="k">REPEAT</span>, and set END AT to <b>10 minutes after TEST 2 starts</b>.
+      <span class="expect">END AT holds your time; the FILES row of TEST 2 shows REPEAT too.</span></li>
+    <li data-k="d4">On the phone, in the guest room, tap the padlock and sign in as host.
+      <span class="expect">a green line at the top: <i>SCHEDULE RUNNER · armed on Windows PC · next TEST 2 HH:MM · seen … ago</i>.</span></li>
+    <li data-k="d5">At least 3 minutes before the start, lock the PC with <span class="k">Win + L</span> and step away. Watch only the phone from now on.</li>
+    <li data-k="d6">Note when you hear music on the phone, that the track repeats from the beginning when it ends, and when the show ends.
+      <span class="expect">music starts at about the start time, loops, and the show ends at END AT even in the middle of the track. The phone line turns <i>on air</i> and back to <i>armed</i>.</span></li>
+    <li data-k="d7">Unlock the PC and look at the bar and Downloads.
+      <span class="expect">Last: TEST 2 ended, and a second chat log file.</span></li>
+  </ol>
+</div></section>
+
+<section class="band part" id="e"><div class="wrap">
+  <h2>E. Test 3: Android phone as the broadcaster (about 30 min)</h2>
+  <p class="meta">Have ready: one or two short tracks stored on the phone. The PC becomes the guest.</p>
+  <ol class="steps">
+    <li data-k="e1">On the PC console press <span class="k">DISARM</span>. Only one device can be armed at a time.</li>
+    <li data-k="e2">On the phone in Chrome, open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin">host console</a> (you are already signed in from Test 2, or sign in).</li>
+    <li data-k="e3">SCHEDULE tab, NEW SHOW: <code>TEST 3</code>, start <b>15 minutes from now</b>. On its row: <span class="k">FILES</span>, <span class="k">ADD FILES</span>, pick the tracks, PLAY ONCE.
+      <span class="expect">the amber phone note about keeping Chrome in front. That is a reminder, not a block.</span></li>
+    <li data-k="e4">Tap <span class="k">ARM</span> on the phone.
+      <span class="expect">SCHEDULE RUNNER ARMED and <i>Keep Chrome in front until the show ends.</i></span></li>
+    <li data-k="e5">On the PC open an <b>Incognito</b> window (<span class="k">Ctrl + Shift + N</span>) and in it the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>, so it is a plain guest and not you as host.</li>
+    <li data-k="e6">Put the phone down with Chrome in front and do not touch it. Note whether the screen stays on by itself until the start (it should: the console asks Chrome to keep it awake).</li>
+    <li data-k="e7">On the PC guest window: enter at the gate, listen, and note start time, sound quality and when it ends.
+      <span class="expect">the same as Test 1: on air 45 s before, music at the start, ends 30 s after the last track, a chat log file in the phone's Downloads.</span></li>
+    <li data-k="e8">On the phone press <span class="k">DISARM</span>.</li>
+  </ol>
+  <p class="note">Screen locked, Chrome in the background and battery saver on are the next phone tests. They come in session 2, once this plain run works.</p>
+</div></section>
+
+<section class="band part" id="f"><div class="wrap">
+  <h2>F. Clean up (5 min)</h2>
+  <ol class="steps">
+    <li data-k="f1">Make sure nothing is armed: the bar says SCHEDULE RUNNER OFF on the PC and on the phone.</li>
+    <li data-k="f2">SCHEDULE tab: for TEST 1, TEST 2 and TEST 3 press <span class="k">DELETE</span>, then <span class="k">DELETE</span> again to confirm.
+      <span class="expect">the list holds only your real shows. Their copied files on each device are removed with them.</span></li>
+    <li data-k="f3">Open the real <a href="https://subspaceresonator.com/radio">subspaceresonator.com/radio</a> in a fresh tab and check no TEST show is listed.</li>
+  </ol>
+</div></section>
+
+<section class="band part" id="results"><div class="wrap">
+  <h2>Your results, ready to send</h2>
+  <p class="meta">Fill what you noted, press the button, paste it to me in the chat. Write "no" or a short sentence wherever something differed. Your answers stay on this device.</p>
+  <form class="form" id="f">
+    <fieldset><legend>Database and security</legend>
+      <label>Step A2 result<input name="Step A2 (pg_cron / policies)"></label>
+      <label>Step A4: screenshot sent?<input name="Step A4 screenshot sent"></label>
+      <label>Last line of rls-probe<input name="rls-probe last line"></label>
+      <label>Last line of --selftest<input name="selftest last line"></label>
+    </fieldset>
+    <fieldset><legend>Test 1: PC, window open</legend>
+      <label>Start time of TEST 1<input name="T1 start time"></label>
+      <label>Checks OK seen at<input name="T1 Checks OK at"></label>
+      <label>ON AIR at (hh:mm:ss)<input name="T1 ON AIR at"></label>
+      <label>First track moving at (hh:mm:ss)<input name="T1 deck started at"></label>
+      <label>Neon showed the track name?<input name="T1 neon track name"></label>
+      <label>Ended by itself at, chat file saved?<input name="T1 ended / chat file"></label>
+    </fieldset>
+    <fieldset><legend>Test 2: PC locked, REPEAT</legend>
+      <label>Start time and END AT you set<input name="T2 start / END AT"></label>
+      <label>Music heard on phone at<input name="T2 music at"></label>
+      <label>Track repeated?<input name="T2 repeated"></label>
+      <label>Ended at, mid-track?<input name="T2 ended at"></label>
+      <label>Phone line green, then on air?<input name="T2 phone line"></label>
+    </fieldset>
+    <fieldset><legend>Test 3: phone broadcasts</legend>
+      <label>Screen stayed on by itself?<input name="T3 screen stayed on"></label>
+      <label>ON AIR / music at<input name="T3 on air / music at"></label>
+      <label>Sound OK on the PC guest?<input name="T3 sound"></label>
+      <label>Ended by itself, chat file on phone?<input name="T3 ended / chat file"></label>
+    </fieldset>
+    <label>Anything else you noticed<textarea name="Other notes" rows="4"></textarea></label>
+    <button class="big" type="button" id="copyReport">Copy my results</button>
+    <p class="note" id="copied" role="status"></p>
+  </form>
+</div></section>
+
+<script>
+{
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+  const PFX = 'runner-test-1:';
+  for (const li of document.querySelectorAll('ol.steps>li[data-k]')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tick';
+    const paint = () => { const d = li.classList.contains('done'); b.textContent = d ? 'Done' : 'Tick'; b.setAttribute('aria-pressed', String(d)); };
+    if (store.get(PFX + li.dataset.k) === '1') li.classList.add('done');
+    b.addEventListener('click', () => { li.classList.toggle('done'); store.set(PFX + li.dataset.k, li.classList.contains('done') ? '1' : '0'); paint(); });
+    paint(); li.prepend(b);
+  }
+  async function copyText(text, btn, okMsg) {
+    try { await navigator.clipboard.writeText(text); btn.textContent = okMsg; }
+    catch { btn.textContent = 'Select and copy by hand'; }
+    setTimeout(() => { btn.textContent = btn.dataset.label; }, 2500);
+  }
+  for (const btn of document.querySelectorAll('.copy')) {
+    btn.dataset.label = btn.textContent;
+    btn.addEventListener('click', () => copyText(btn.nextElementSibling.textContent, btn, 'Copied'));
+  }
+  const form = document.getElementById('f');
+  for (const el of form.querySelectorAll('input,textarea')) {
+    const v = store.get(PFX + 'f:' + el.name); if (v !== null) el.value = v;
+    el.addEventListener('input', () => store.set(PFX + 'f:' + el.name, el.value));
+  }
+  const rep = document.getElementById('copyReport');
+  rep.dataset.label = rep.textContent;
+  rep.addEventListener('click', () => {
+    const lines = ['SCHEDULE RUNNER test session 1 results'];
+    for (const el of form.querySelectorAll('input,textarea')) lines.push(el.name + ': ' + (el.value.trim() || '-'));
+    copyText(lines.join('\n'), rep, 'Copied. Paste it in the chat.');
+  });
+}
+</script>
+</body>
+</html>
