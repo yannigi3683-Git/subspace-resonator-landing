@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { Lock } from 'lucide-react';
 import { formatCountdown, formatShowTime, standbyState, type Show } from '../scheduleRules';
+import { useHostAal } from '../hooks/useModeration';
+import { HostLoginSheet } from './HostLoginSheet';
+import { RunnerStatusLine } from './RunnerStatusLine';
 
 interface StandbyScreenProps {
   supabase: SupabaseClient;
@@ -49,6 +53,10 @@ export function StandbyScreen({ supabase, getServerTime, zone, locale }: Standby
   const [shows, setShows] = useState<Show[] | null>([]);
   const [loaded, setLoaded] = useState(false);
   const [, setTick] = useState(0);
+  // Off air there is no chat header to carry the host padlock, so the standby screen has its own.
+  // Listeners see it, as they see it in the room; only the host's password and 2FA get through it.
+  const isHost = useHostAal(supabase);
+  const [hostLoginOpen, setHostLoginOpen] = useState(false);
   // After one good read, a failed refresh keeps the last good list: on a weak phone signal the
   // countdown must not vanish for a minute. Only a page that never read successfully says nothing.
   const okOnce = useRef(false);
@@ -89,17 +97,28 @@ export function StandbyScreen({ supabase, getServerTime, zone, locale }: Standby
 
   const now = getServerTime().getTime();
   const state = standbyState(shows, now);
-  const soon = state.kind === 'starting-soon';
+  const delayed = state.kind === 'delayed';
+  const soon = state.kind === 'starting-soon' || delayed;
 
   const when = state.next ? formatShowTime(state.next.starts_at, tz, lang) : '';
   const cut = when.lastIndexOf(', ');
   const [datePart, timePart] = cut > 0 ? [when.slice(0, cut), when.slice(cut + 2)] : ['', when];
 
   return (
-    <div className="min-h-[100dvh] bg-[#05060f] radio-nebula relative overflow-x-hidden flex flex-col items-center justify-center px-6 py-10 [@media(max-height:500px)]:py-6 text-center">
+    <div className={`min-h-[100dvh] bg-[#05060f] radio-nebula relative overflow-x-hidden flex flex-col items-center justify-center px-6 py-10 [@media(max-height:500px)]:py-6 text-center ${isHost ? 'pt-20 [@media(max-height:500px)]:pt-16' : ''}`}>
       <div className="absolute inset-0 radio-stars pointer-events-none" aria-hidden="true" />
       <div className="absolute inset-x-0 top-0 h-1/3 radio-aurora pointer-events-none" aria-hidden="true" />
       <div className="absolute inset-x-0 bottom-0 h-[30%] radio-floor-glow pointer-events-none" aria-hidden="true" />
+      <div className="absolute top-0 inset-x-0 z-20 text-left">
+        <RunnerStatusLine supabase={supabase} getNow={() => getServerTime().getTime()} />
+      </div>
+      {!isHost && (
+        <button type="button" onClick={() => setHostLoginOpen(true)} aria-label="Host sign in" data-testid="standby-host-login"
+          className="absolute top-2 right-2 z-20 w-11 h-11 flex items-center justify-center text-white/40 hover:text-white transition-colors">
+          <Lock size={12} />
+        </button>
+      )}
+      {hostLoginOpen && <HostLoginSheet supabase={supabase} onClose={() => setHostLoginOpen(false)} />}
 
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
         <h1 className="font-display text-white text-2xl sm:text-3xl font-bold tracking-[0.2em] mb-2"
@@ -125,14 +144,15 @@ export function StandbyScreen({ supabase, getServerTime, zone, locale }: Standby
         )}
 
         {loaded && soon && state.next && (
-          <div className="w-full border border-[#26C6DA]/40 bg-[#26C6DA]/[0.06] backdrop-blur px-5 py-6">
-            <p className="font-mono text-[#26C6DA] text-[10px] tracking-[0.3em] mb-3 inline-flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#26C6DA] radio-soon-pulse" style={{ boxShadow: '0 0 10px #26C6DA' }} aria-hidden="true" />
-              STARTING SOON
+          <div className={`w-full border backdrop-blur px-5 py-6 ${delayed ? 'border-[#FFB52E]/40 bg-[#FFB52E]/[0.06]' : 'border-[#26C6DA]/40 bg-[#26C6DA]/[0.06]'}`}>
+            <p role="status" className={`font-mono text-[10px] tracking-[0.3em] mb-3 inline-flex items-center gap-2 ${delayed ? 'text-[#FFB52E]' : 'text-[#26C6DA]'}`}>
+              <span className={`w-2 h-2 rounded-full radio-soon-pulse ${delayed ? 'bg-[#FFB52E]' : 'bg-[#26C6DA]'}`}
+                style={{ boxShadow: `0 0 10px ${delayed ? '#FFB52E' : '#26C6DA'}` }} aria-hidden="true" />
+              {delayed ? 'DELAYED' : 'STARTING SOON'}
             </p>
             <p className="font-display text-white text-lg tracking-wide mb-1 uppercase break-words">{state.next.title}</p>
             <p className="font-mono text-white/70 text-xs">Scheduled for {timePart}</p>
-            <p className="font-mono text-white/60 text-[11px] mt-3 leading-relaxed">Due any minute.</p>
+            <p className="font-mono text-white/60 text-[11px] mt-3 leading-relaxed">{delayed ? 'The signal is late.' : 'Due any minute.'}</p>
           </div>
         )}
 

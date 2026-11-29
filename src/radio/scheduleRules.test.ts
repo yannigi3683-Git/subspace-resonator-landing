@@ -10,6 +10,7 @@ import {
   wallTimeToMs,
   msToWallTime,
   showToMarkAired,
+  overrun,
   type Show,
 } from './scheduleRules';
 
@@ -57,9 +58,23 @@ describe('standbyState', () => {
     expect(s.next?.id).toBe('a');
     expect(s.later.map((x) => x.id)).toEqual(['b', 'c']);
   });
-  it('says starting soon from the start time until 29:59 after', () => {
+  it('says starting soon from the start time until 9:59 after', () => {
     expect(standbyState([show('a', T)], T).kind).toBe('starting-soon');
-    expect(standbyState([show('a', T)], T + 30 * MIN - 1000).kind).toBe('starting-soon');
+    expect(standbyState([show('a', T)], T + 10 * MIN - 1000).kind).toBe('starting-soon');
+  });
+  it('says delayed from 10 minutes after the start until 29:59 after', () => {
+    expect(standbyState([show('a', T)], T + 10 * MIN).kind).toBe('delayed');
+    expect(standbyState([show('a', T)], T + 30 * MIN - 1000).kind).toBe('delayed');
+  });
+  it('keeps the late show and the later ones while delayed', () => {
+    const s = standbyState([show('a', T), show('b', T + DAY)], T + 20 * MIN);
+    expect(s.next?.id).toBe('a');
+    expect(s.later.map((x) => x.id)).toEqual(['b']);
+  });
+  it('never calls an aired show delayed', () => {
+    const s = standbyState([show('a', T, { aired_at: iso(T + MIN) }), show('b', T + DAY)], T + 15 * MIN);
+    expect(s.kind).toBe('countdown');
+    expect(s.next?.id).toBe('b');
   });
   it('moves on to the next show 30 minutes after the start', () => {
     const s = standbyState([show('a', T), show('b', T + DAY)], T + 30 * MIN);
@@ -229,5 +244,25 @@ describe('showToMarkAired', () => {
   it('returns null on empty or broken input', () => {
     expect(showToMarkAired([], T)).toBeNull();
     expect(showToMarkAired([{ id: 'x', title: 'x', starts_at: 'nope' }], T)).toBeNull();
+  });
+});
+
+describe('overrun', () => {
+  it('names the next show and how many minutes a long set runs into it', () => {
+    const shows = [show('a', T), show('b', T + HOUR)];
+    expect(overrun(shows[0], 85 * MIN, shows)).toEqual({ minutes: 25, next: shows[1] });
+  });
+  it('is null when the set ends in time, or there is no next show', () => {
+    const shows = [show('a', T), show('b', T + HOUR)];
+    expect(overrun(shows[0], HOUR, shows)).toBeNull();
+    expect(overrun(shows[1], 5 * HOUR, shows)).toBeNull();
+  });
+  it('ignores aired shows and broken dates, and rounds a partial minute up', () => {
+    const shows = [show('a', T), show('x', T + 10 * MIN, { aired_at: iso(T) }), { id: 'y', title: 'y', starts_at: 'nope' }, show('b', T + HOUR)];
+    expect(overrun(shows[0], HOUR + 1000, shows)).toEqual({ minutes: 1, next: shows[3] });
+  });
+  it('never throws on nonsense', () => {
+    expect(overrun({ id: 'z', title: 'z', starts_at: 'nope' }, HOUR, [])).toBeNull();
+    expect(overrun(show('a', T), Number.NaN, [show('b', T + MIN)])).toBeNull();
   });
 });

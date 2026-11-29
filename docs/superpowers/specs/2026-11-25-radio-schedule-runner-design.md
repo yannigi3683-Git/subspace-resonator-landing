@@ -25,11 +25,13 @@ it ends the broadcast. Shows on the same day can be separate broadcasts or one c
 | ID | Decision | By |
 |---|---|---|
 | A0 | SCHEDULE RUNNER on the owner's PC, console left open. Not cloud. | Owner, 2026-11-25 |
+| A0d | **The phone can run it too.** The phone is the owner's backup broadcaster, so FILES and ARM work there as well. On a phone the editor warns: keep Chrome open in front from ARM until the show ends; the console keeps the screen on itself (wake lock); a charger is best practice for long shows, **not a requirement** (owner, 2026-11-28). Behaviour with the phone locked or Chrome in the background is **not verified** and is measured in V-A9. | Owner, 2026-11-28 |
 | A0b | Failed start: guests see STARTING SOON, then DELAYED, then the next show. | Owner, 2026-11-25 |
 | A0c | Chat stays open during automatic shows. | Owner, 2026-11-25 |
+| A0e | **REPEAT per show, with an END AT time** (owner, 2026-11-28). `scheduled_shows.repeat_until` (null = play the files once, as E3). Set in each show's FILES editor (PLAYBACK: PLAY ONCE / REPEAT, then END AT), and shown and changeable on the ARM bar for the next show. A repeating show loops its files and ends at END AT, mid-track if need be (the owner chose the time); no hard END beyond it. END AT moved during the show (from the phone, say) is followed, and REPEAT switched off mid-show reaches the deck and the show then ends like a normal one. An END AT not after the start plays the files once; a repeating show whose END AT passes before it could start is MISSED. Overrun warnings count the loop time. | Owner, 2026-11-28 |
 | E1 | Name **SCHEDULE RUNNER** (code: `scheduleRunner`, table `runner_status`). The console already has AUTO (automatic bitrate, `autoPilot` in `GoLivePanel.tsx:102`), AUTO-PILOT and AUTO-MIX, so the name avoids a fourth AUTO word. | Owner, 2026-11-25 |
 | E2 | Files are **copied into the console's own storage on that PC** (the browser's private file storage, OPFS) when assigned. Linking to the originals instead needs a permission click after every Chrome restart. | Recommended |
-| E3 | A show **ends when its last file finishes**. No separate end time. | Recommended |
+| E3 | A show **ends when its last file finishes**. No separate end time, unless the show repeats (A0e). | Recommended |
 | E4 | **Never cut a set.** If a show overruns into the next one's start time, the next show starts as soon as the first ends. Warned when files are assigned. | Recommended |
 | E5 | **Two releases.** Release 1 (schedule, countdown, title pre-fill, about 24 h) ships first; Release 2 (SCHEDULE RUNNER, about 38 h) builds on it. | Recommended |
 | E6 | Each show chooses what the neon line shows: **TRACK NAMES** (default, the owner's "only the neon track name changes") or **SHOW TITLE**. Each file can carry a display name. | Recommended |
@@ -62,7 +64,7 @@ In the SCHEDULE tab, each upcoming show has a **FILES** row: `No files on this P
   Goa Classics 1998. That show will start when this one ends.").
 - Storage line: `Using 812 MB on this PC. Storage is protected` or, if the browser refused
   persistent storage, an amber `The browser may clear these files if the disk fills up.`
-- On a phone the row reads `FILES · assign on the broadcasting PC` (no ADD FILES: phones never play shows). On a PC without the files it reads `FILES · none on this PC` with ADD FILES.
+- On any device without the files it reads `FILES · none on this device` with ADD FILES. On a phone (A0d) the editor adds the keep-Chrome-in-front warning. A browser that cannot write files into its storage reads `FILES · this browser cannot keep files`.
 - With files: `FILES · 4 files · 37:05 · on this PC`.
 
 ### 4.2 Arming
@@ -120,6 +122,7 @@ Release 1's 30-minute STARTING SOON window becomes 10 min STARTING SOON + 20 min
   listeners. Grants: select, insert, update to authenticated. Arming is a conditional update
   ("only if the lease is free, expired, or already mine") that must return one row; zero rows
   means another console holds it.
+- **As built (Task 1, 2026-11-27):** no write grant on `runner_status`; writes only through security-definer functions gated on host-with-2FA (`runner_claim`, `runner_beat`, `runner_release`), and the column is `broadcast_started_at` (A9.1). Delta: `plans/2026-11-27-radio-schedule-runner-delta.sql`.
 - The lease belongs to **one tab**, identified by a random id created when the page loads and held only in memory, so two tabs in the same browser cannot both arm. Claim and heartbeat are database functions that use the server clock.
 - `runner_status` also records SCHEDULE RUNNER's current broadcast id (`cfSessionId`) and its state, so the watchdog and the retries can tell SCHEDULE RUNNER's broadcast from a manual one.
 
@@ -164,7 +167,7 @@ If `runner_status.state` is on air, its heartbeat is over 5 minutes old, and the
 
 ## 9. Out of scope
 Cloud playout; push or e-mail alerts; automatic sign-in after a restart; mixing a live input
-device into an automatic show; assigning files from a phone; recurring shows.
+device into an automatic show; recurring shows. (Assigning files on a phone was out of scope until A0d.)
 
 ---
 
@@ -235,6 +238,13 @@ Verified true by the independent red team: a console reload always shows the sig
 | A7.2 | The watchdog ends a healthy show whose PC is merely slow to beat. | Five missed minutes at a one-minute beat from a worker timer; the beat runs in the worker, which keeps time when the page is hidden. |
 | A7.3 | Watchdog and SCHEDULE RUNNER both end at once. | Both use "only if this broadcast id", so the second is a no-op. |
 | A7.4 | A guest could see DELAYED for a show that already aired early or ended within 30 min. | Shows are marked aired when a broadcast goes live for them (both releases); aired shows never show as late. |
+
+### Cycle A9 - Found while building the state machine (2026-11-27)
+| # | Finding | Resolution |
+|---|---|---|
+| A9.1 | The spec identifies SCHEDULE RUNNER's broadcast by `cfSessionId` (4.4, 6, 6.1, 6.2). A host reconnect mints a **new** `cfSessionId` mid-show (CLAUDE.md, broadcast identity), so after any network blip the runner would read its own show as someone else's: it would stop managing it, `end` with `expect` would refuse to end it, and the watchdog would never fire. | **The broadcast id is `live_session.startedAt` everywhere in Release 2**, which a reconnect preserves (`broadcastStartedAt()` in `api/rtc-session.ts`). `expect` in 6.1 compares `startedAt`; `runner_status` records `broadcast_started_at` instead of `cf_session_id`; the watchdog in 6.2 compares `startedAt`. `scheduleRunner.ts` calls it `broadcastId`. |
+| A9.2 | Right after GO LIVE the console's station row can lag a moment behind, so "the station is not mine" would end the runner's hold on a show it just started, leaving the show live with no deck. | The runner lets go of a show only after "not mine" has held for 15 s. Tested. |
+| A9.3 | DISARM during a show: the plan only says "no future starts". | The show is left to the host, who is at the PC to press DISARM; the runner stops issuing any action for it, hard END included. Tested. |
 
 ### Cycle A8 - Clean pass
 Re-read sections 1-9 and the plan against the files they touch. No new findings. Ready for the owner's journey review.

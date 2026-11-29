@@ -41,18 +41,19 @@ export interface ModerationApi {
   setChat: (settings: ChatSettings) => Promise<boolean>;
 }
 
-export function useModeration(supabase: SupabaseClient, apiUrl = '/api/rtc-session'): ModerationApi {
-  const [canModerate, setCanModerate] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+// True while this browser holds the host's 2FA session. A UI hint only: the server re-checks.
+export function useHostAal(supabase: SupabaseClient): boolean {
+  const [isHost, setIsHost] = useState(false);
   useEffect(() => {
     let cancelled = false;
     const evaluate = (token: string | null | undefined) => {
-      if (!cancelled) setCanModerate(readAal(token) === 'aal2');
+      if (!cancelled) setIsHost(readAal(token) === 'aal2');
     };
-    supabase.auth.getSession().then(({ data }) => evaluate(data.session?.access_token));
+    const auth = supabase.auth;
+    if (!auth) return;
+    auth.getSession().then(({ data }) => evaluate(data.session?.access_token), () => {});
     // The in-room host sign-in elevates the session in place, so react to it without a reload.
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = auth.onAuthStateChange((_event, session) => {
       evaluate(session?.access_token);
     });
     return () => {
@@ -60,6 +61,12 @@ export function useModeration(supabase: SupabaseClient, apiUrl = '/api/rtc-sessi
       sub?.subscription?.unsubscribe();
     };
   }, [supabase]);
+  return isHost;
+}
+
+export function useModeration(supabase: SupabaseClient, apiUrl = '/api/rtc-session'): ModerationApi {
+  const canModerate = useHostAal(supabase);
+  const [error, setError] = useState<string | null>(null);
 
   const post = useCallback(
     async (payload: Record<string, unknown>): Promise<boolean> => {

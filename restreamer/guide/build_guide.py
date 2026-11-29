@@ -18,7 +18,7 @@ WHITE = HexColor("#FFFFFF")
 FONT = "Helvetica"
 FONT_B = "Helvetica-Bold"
 
-TOTAL_PAGES = 6
+TOTAL_PAGES = 8
 
 def wrap(c, text, font, size, max_w):
     c.setFont(font, size)
@@ -376,7 +376,7 @@ section_header(c, 18*mm, y, "G.  The SCHEDULE Tab")
 c.setFillColor(MUTED)
 c.setFont(FONT, 8.8)
 c.drawString(18*mm, y - 7*mm,
-    "The schedule announces shows. It never starts or ends one: GO LIVE and END BROADCAST are still yours.")
+    "The schedule announces shows. Only an ARMED console starts and ends them by itself (pages 7-8).")
 
 g_steps = [
     ("Add a show",
@@ -389,8 +389,8 @@ g_steps = [
      "off air) and sign in again."),
     ("What guests see",
      "Off air, anyone opening /radio sees a countdown to the next show, in their own time zone, before "
-     "picking a name. If you are not live at the start time they see STARTING SOON for 30 minutes, then the "
-     "next show. Nothing scheduled shows TBA. Your changes reach them within a minute."),
+     "picking a name. If you are not live at the start time they see STARTING SOON for 10 minutes, then "
+     "DELAYED (\"The signal is late.\") until 30 minutes, then the next show. Nothing scheduled shows TBA."),
     ("Show day",
      "Up to 6 hours before a show, BROADCAST TITLE is already filled in from the schedule (\"From schedule\"). "
      "Type over it or clear it and it stays as you left it. When you go live the show is marked as aired, "
@@ -409,6 +409,98 @@ callout(c, bx, gy - 2*mm, bw, "Testing on a preview link uses the REAL station",
         min_h=26*mm)
 
 footer(c, 6)
+c.showPage()
+
+# ---------------- PAGE 7 : SCHEDULE RUNNER ----------------
+header_bar(c, "Host Quick Guide  -  SCHEDULE RUNNER: Shows That Run Themselves")
+y = PAGE_H - 32*mm
+section_header(c, 18*mm, y, "H.  Give A Show Its Files, Then ARM")
+c.setFillColor(MUTED)
+c.setFont(FONT, 8.8)
+c.drawString(18*mm, y - 7*mm,
+    "Do this on the device that will play the show: the studio PC, or your phone as a backup.")
+
+h_steps = [
+    ("FILES",
+     "SCHEDULE tab, open the show's FILES row, ADD FILES (or drop them in). Each file is copied into this "
+     "browser's storage on this device; nothing is uploaded. Set each track's NEON NAME, drag or use the "
+     "arrows to order them, X removes one. Files added on one device are not on another."),
+    ("NEON SHOWS and PLAYBACK",
+     "NEON SHOWS: TRACK NAMES (each track's neon name) or SHOW TITLE. PLAYBACK: PLAY ONCE ends the show 30 s "
+     "after the last file. REPEAT loops the files until END AT, then ends the show, even mid-track. You can "
+     "move END AT during the show, from the phone too."),
+    ("ARM",
+     "The bar at the top of every console tab. Press ARM (a real click: it is what allows sound later with "
+     "nobody there). It shows the next show and \"Checks OK\". The next show's PLAY ONCE / REPEAT is on the "
+     "bar too. Only one console can be armed. A reload or restart turns it OFF: sign in, ARM again."),
+    ("Show night",
+     "T - 10 min: checks (sign-in, files, network, sound, station off air).  T - 45 s: GO LIVE by itself, "
+     "no microphone, empty deck.  T: the files play.  End: 30 s after the last file (or at END AT), END "
+     "BROADCAST by itself and the chat log downloads. Next show at least 15 s later."),
+    ("You can still DJ",
+     "Manual GO LIVE and END work as always. If you are live when a show is due, it does not start "
+     "(START FAILED: already live). DISARM during a show keeps the show on air: you end it."),
+]
+hh = 24*mm
+hy = y - 13*mm
+for i, (t, b) in enumerate(h_steps):
+    box(c, bx, hy - hh, bw, hh, t, b, num=i+1)
+    hy = hy - hh - 4*mm
+
+callout(c, bx, hy - 1*mm, bw, "Check it from your phone",
+        "Open /radio, tap the padlock (top right off air, chat header on air) and sign in as host. One line "
+        "at the top: green = armed and alive, amber = no heartbeat for 3 min (PC off or asleep), red = START "
+        "FAILED or MISSED, grey = off. Listeners never see it.", min_h=24*mm)
+
+footer(c, 7)
+c.showPage()
+
+# ---------------- PAGE 8 : When something goes wrong ----------------
+header_bar(c, "Host Quick Guide  -  SCHEDULE RUNNER: Problems And Checklists")
+y = PAGE_H - 32*mm
+section_header(c, 18*mm, y, "I.  When Something Goes Wrong")
+c.setFillColor(MUTED)
+c.setFont(FONT, 8.8)
+c.drawString(18*mm, y - 7*mm,
+    "A start is retried every 30 s until 30 min after its time, then marked MISSED. Guests see DELAYED meanwhile.")
+
+i_steps = [
+    ("Phone line amber / PC asleep, off, tab closed or reloaded",
+     "Guests see STARTING SOON, DELAYED, then the next show. Fix: wake the PC, sign in, press ARM.", False),
+    ("START FAILED: Sign-in expired",
+     "Reload the console (only when off air), sign in with your code, press ARM.", False),
+    ("START FAILED: Files missing or damaged",
+     "Add the named files again in the show's FILES row.", False),
+    ("Internet drops (before or during a show)",
+     "Nothing to do. It retries and reconnects to the same show; listeners keep their chat.", True),
+    ("Power cut or tab crash during a show",
+     "Nothing to do. A watchdog ends the show within 5 minutes. DOWNLOAD CHAT LOG works for 48 h.", True),
+]
+ih = 15*mm
+iy = y - 13*mm
+for i, (t, b, ok) in enumerate(i_steps):
+    box(c, bx, iy - ih, bw, ih, t, b, num=i+1, fill=BOX_BG_ALT if ok else BOX_BG, num_color=ACCENT if ok else ACCENT2)
+    iy = iy - ih - 3*mm
+
+y2 = iy - 4*mm
+section_header(c, 18*mm, y2, "J.  Before You Leave It Armed")
+col_w = (bw - 6*mm) / 2
+box(c, bx, y2 - 9*mm - 42*mm, col_w, 42*mm, "Studio PC",
+    "Chrome open on the console, window visible, screen unlocked and display on (until your tests say "
+    "locking is safe).  Windows Sleep: Never.  Windows Update active hours cover your shows.  Chrome Memory "
+    "Saver: add the site to \"Always keep these sites active\".  Chrome: allow automatic downloads for the "
+    "site (chat logs).  Restreamer window running.  Never log out of Windows.")
+box(c, bx + col_w + 6*mm, y2 - 9*mm - 42*mm, col_w, 42*mm, "Phone (backup)",
+    "The show's files added on this phone.  Chrome open on the console, in front, from ARM to the show's "
+    "end; the screen stays on by itself.  Enough battery for the whole show; a charger is best for long "
+    "shows.  Locked screen or Chrome in the background: not tested yet, avoid until your phone test.",
+    fill=BOX_BG_ALT)
+
+callout(c, bx, y2 - 9*mm - 42*mm - 5*mm, bw, "Test only on a preview link, far from real shows",
+        "Preview links use the real station: an armed test console can really go live. Title test shows TEST, "
+        "keep 6 hours clear of real shows, and DISARM and delete the TEST shows when done.", min_h=22*mm)
+
+footer(c, 8)
 c.showPage()
 c.save()
 print("done")

@@ -8,11 +8,18 @@ export interface Show {
   title: string;
   starts_at: string;
   aired_at?: string | null;
+  neon_mode?: NeonMode;
+  // REPEAT: null or absent = play the files once; a time = loop them and end the show then.
+  repeat_until?: string | null;
 }
+
+// What the neon line shows during a SCHEDULE RUNNER show (Release 2, spec E6).
+export type NeonMode = 'tracks' | 'title';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 export const GRACE_MS = 30 * MIN;
+export const SOON_MS = 10 * MIN;
 export const SUGGEST_AHEAD_MS = 6 * HOUR;
 export const CLASH_MS = HOUR;
 export const TITLE_MAX = 80;
@@ -37,7 +44,7 @@ export function formatCountdown(ms: number): string {
 }
 
 export type StandbyState =
-  | { kind: 'countdown' | 'starting-soon'; next: Show; later: Show[] }
+  | { kind: 'countdown' | 'starting-soon' | 'delayed'; next: Show; later: Show[] }
   | { kind: 'tba' | 'unavailable'; next: null; later: Show[] };
 
 // `shows === null` means the read failed: say nothing rather than a false "TBA".
@@ -46,7 +53,9 @@ export function standbyState(shows: Show[] | null, nowMs: number): StandbyState 
   const upcoming = shows.filter((s) => usable(s) && startMs(s) > nowMs - GRACE_MS).sort(bySoonest);
   if (!upcoming.length) return { kind: 'tba', next: null, later: [] };
   const [next, ...rest] = upcoming;
-  return { kind: startMs(next) <= nowMs ? 'starting-soon' : 'countdown', next, later: rest.slice(0, 2) };
+  const late = nowMs - startMs(next);
+  const kind = late < 0 ? 'countdown' : late < SOON_MS ? 'starting-soon' : 'delayed';
+  return { kind, next, later: rest.slice(0, 2) };
 }
 
 export function suggestTitle(shows: Show[], nowMs: number): Show | null {
@@ -201,4 +210,15 @@ export function showToMarkAired(shows: Show[], nowMs: number): Show | null {
   );
   candidates.sort((a, b) => Math.abs(startMs(a) - nowMs) - Math.abs(startMs(b) - nowMs));
   return candidates[0] ?? null;
+}
+
+// A set longer than the gap to the next show: SCHEDULE RUNNER never cuts it (spec E4), so the next
+// show starts late. Warned when files are assigned. Minutes round up, so a warning never says 0.
+export function overrun(show: Show, totalMs: number, shows: Show[]): { minutes: number; next: Show } | null {
+  const start = startMs(show);
+  if (!Number.isFinite(start) || !Number.isFinite(totalMs) || totalMs <= 0) return null;
+  const next = shows.filter((s) => s.id !== show.id && usable(s) && startMs(s) > start).sort(bySoonest)[0];
+  if (!next) return null;
+  const over = start + totalMs - startMs(next);
+  return over > 0 ? { minutes: Math.ceil(over / MIN), next } : null;
 }

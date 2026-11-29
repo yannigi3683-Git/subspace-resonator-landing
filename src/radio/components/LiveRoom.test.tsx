@@ -23,7 +23,7 @@ vi.mock('../hooks/useReactions', () => ({
   useReactions: () => ({ reactions: {}, toggleReaction: vi.fn() }),
 }));
 vi.mock('../hooks/usePresence', () => ({ usePresence: () => presence }));
-vi.mock('../hooks/useModeration', () => ({ useModeration: () => moderationApi }));
+vi.mock('../hooks/useModeration', () => ({ useModeration: () => moderationApi, useHostAal: () => moderationApi.canModerate }));
 vi.mock('../hooks/useNowPlaying', () => ({ useNowPlaying: () => ({ name: '', visible: false }) }));
 vi.mock('../hooks/useListenerTransport', () => ({
   useListenerTransport: () => ({
