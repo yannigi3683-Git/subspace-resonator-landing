@@ -1,6 +1,6 @@
 # Stage MilkDrop rotation: design
 
-Date: 2026-11-29. Branch: `feat/stage-milkdrop-viz`. Status: awaiting owner approval.
+Date: 2026-11-29. Branch: `feat/stage-milkdrop-viz`. Status: approved by owner 2026-11-29.
 
 ## What
 The centre circle of the Stage (`HybridDanceFloor`, `data-testid="psyviz"`) alternates between the
@@ -31,7 +31,7 @@ heaviest GPU cost). Mockups: `docs/superpowers/mockups/2026-11-29-milkdrop-viz/`
   The rAF loop runs only while `sceneOpacity > 0`; switching scene clears the feedback buffers.
   24fps cap, 0.75 x min(devicePixelRatio, 2) resolution.
 - **Footprint:** the canvas is 0.6 x the circle box (the PsyViz drawing's footprint), centred,
-  masked `radial-gradient(closest-side, #000 80%, transparent 100%)`, so the centre never swells
+  masked `radial-gradient(closest-side, #000 62%, transparent 96%)` (design-critic: the visible edge then matches the PsyViz flower), so the centre never swells
   or shrinks at a change and stays clear of the crowd. Opacity 0.9 on phones, 0.85 from 768px wide
   and 501px tall. The circle's geometry (`hybridViz`) and the crowd's obstacle are unchanged.
 - **PsyViz unchanged:** same component, size and position. Its wrapper's opacity follows

@@ -3,7 +3,7 @@ import { Avatar } from './Avatar';
 import { AVATARS } from '../avatars';
 import type { PresenceEntry, Station } from '../types';
 import { NowPlaying } from './NowPlaying';
-import { PsyViz } from './PsyViz';
+import { StageViz } from './StageViz';
 import { AcidMeltBackground } from './AcidMeltBackground';
 import { PaStack } from './PaStack';
 import { BroadcasterAvatar, MOTES, isCheering, padCrowd, readCrowdTestParam, type Rect } from './DanceFloor';
@@ -241,13 +241,13 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
       <div className="absolute inset-x-0 bottom-0 h-[42%] radio-floor-glow" aria-hidden="true" />
       <div className="absolute inset-x-0 bottom-0 h-[38%] radio-grid" aria-hidden="true" />
 
-      {/* The original visualizer; its geometry comes from hybridViz, the same numbers the crowd avoids. */}
+      {/* The original PsyViz, alternating with two MilkDrop-style scenes (StageViz); its geometry comes from hybridViz, the same numbers the crowd avoids. */}
       <div
         className="absolute -translate-x-1/2 -translate-y-1/2 z-[2] pointer-events-none"
         style={{ left: viz.cx, top: viz.cy, width: viz.size, height: viz.size }}
         data-testid="psyviz"
       >
-        <PsyViz />
+        <StageViz />
       </div>
 
       <div className="absolute inset-0 z-[1] pointer-events-none" aria-hidden="true">
