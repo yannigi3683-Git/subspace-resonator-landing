@@ -41,22 +41,25 @@ void main(){
   gl_FragColor=vec4(max(col,prev*FB.z-.004),1.);
 }`;
 
-// Cosmic eye. Audio inputs fixed (kick 0, bass .35, high .3); the kick-burst sparks are gone, since
+// Cosmic eye. Audio inputs fixed (kick 0, bass .35, high .3); the kick-burst sparks fire per ray instead (below), since
 // a timed burst would be a fake beat. The outer ring leans violet and +25% so it reads against
-// Acid Melt's magenta (design-critic, 2026-11-29).
+// Acid Melt's magenta (design-critic, 2026-11-29). Its motion came from the music, so on a real
+// phone it read as frozen (owner, 2026-11-29): the iris turns, the galaxy swirls, the trail
+// flows outward, the pupil breathes, and the sparks stream out again, each ray on its own phase
+// (staggered by its hash) so they never fire together like a beat.
 const EYE = `
-const vec3 FB=vec3(.02,.008,.84);
+const vec3 FB=vec3(.06,.03,.86);
 vec3 scene(vec2 uv){
   float r=length(uv)+1e-4, a=atan(uv.y,uv.x);
-  float pupil=.077, iris=.2805;
-  vec2 p=uv*rot(3.*log(r+.02)-uT*.15);
+  float pupil=.077+.014*sin(uT*.7), iris=.2805+.012*sin(uT*.45+1.);
+  vec2 p=uv*rot(3.*log(r+.02)-uT*1.6);
   float g=fbm(p*3.+uT*.05), g2=fbm(p*7.-uT*.08);
   vec3 col=pal(g*1.2+r*.5-uT*.03)*g*g*1.8*smoothstep(1.5,.2,r);
   col+=pal(g2+.5)*pow(g2,4.)*.9;
   vec2 sp=p*30.; col+=step(.985,h21(floor(sp)))*exp(-length(fract(sp)-.5)*8.)*1.15;
-  float ca=a/TAU*180., i0=floor(ca);
+  float ca=fract((a+uT*1.1)/TAU)*180., i0=floor(ca);
   float fib=mix(h11(mod(i0,180.)),h11(mod(i0+1.,180.)),smoothstep(0.,1.,fract(ca)));
-  float cb=a/TAU*36., j0=floor(cb);
+  float cb=fract((a-uT*.7)/TAU)*36., j0=floor(cb);
   fib=.6*fib+.4*mix(h11(mod(j0,36.)+7.),h11(mod(j0+1.,36.)+7.),smoothstep(0.,1.,fract(cb)));
   float rn=(r-pupil)/(iris-pupil);
   vec3 ic=pal(rn*.6+fib*.35+uT*.04+.2)*(.3+1.1*fib)*(1.3-.6*rn);
@@ -65,6 +68,9 @@ vec3 scene(vec2 uv){
   col+=mix(pal(uT*.05),vec3(.6,.3,1.),.35)*exp(-abs(r-iris)*45.)*.625;
   col*=smoothstep(pupil-.02,pupil,r);
   col+=pal(uT*.07+.5)*exp(-r*r*900.)*.6;
+  float cs=a/TAU*72., ci=floor(cs), rs=h11(mod(ci,72.)+3.), ph=fract(uT*.45+rs*7.);
+  float rr=iris+ph*(.35+.9*rs);
+  col+=pal(rs+uT*.05)*step(.35,rs)*exp(-length(vec2(r-rr,(fract(cs)-.5)/72.*TAU*r))*(140.-90.*ph))*(1.-ph)*1.6;
   return col;
 }`;
 

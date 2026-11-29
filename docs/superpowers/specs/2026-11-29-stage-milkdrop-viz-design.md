@@ -38,7 +38,10 @@ heaviest GPU cost). Mockups: `docs/superpowers/mockups/2026-11-29-milkdrop-viz/`
   `psyOpacity`; it keeps drawing underneath so it returns with its trails.
 - **Audio uniforms replaced:** kick 0, wild 0, bass .35, mid .35, high .3, sym 3, twist .5.
   `uBeat` becomes a slow continuous drift (`uT * .3`) for the zoom's travelling rings. The Cosmic
-  eye's kick-burst sparks are **removed** (a timed burst would be the fake beat pulse ruled out).
+  eye's kick-burst sparks fire per ray on staggered phases, never together (a unison burst would
+  be the fake beat pulse ruled out). **Amended 2026-11-29 after the owner's phone test:** the
+  eye read as motionless, so it got time-driven motion: iris and galaxy spin, pupil breathes,
+  trail zoom .06 / spin .03 so the feedback flows outward.
   Cosmic eye's outer ring shifts toward violet and +25% so it separates from Acid Melt (design-critic).
 - **Fallbacks:** reduced motion: no rotation, PsyViz only, no WebGL context. No WebGL or failed
   link: rotation off, PsyViz stays at full opacity (never a blank circle). Hidden tab: rAF stops.
