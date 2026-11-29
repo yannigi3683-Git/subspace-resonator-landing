@@ -103,8 +103,10 @@ export function AcidMeltBackground() {
     <>
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none"
-        style={{ opacity: 0.5, filter: 'blur(1.5px) saturate(1.2)' }}
+        // 0.5 on phones, 0.2 from tablet up: on a desktop GPU and a large screen 0.5 drowned the
+        // stage (owner, real-device test 2026-11-29). Sideways phones (under 501px tall) keep 0.5.
+        className="absolute inset-0 w-full h-full pointer-events-none opacity-50 [@media(min-width:768px)_and_(min-height:501px)]:opacity-20"
+        style={{ filter: 'blur(1.5px) saturate(1.2)' }}
         aria-hidden="true"
         data-testid="acid-melt"
       />

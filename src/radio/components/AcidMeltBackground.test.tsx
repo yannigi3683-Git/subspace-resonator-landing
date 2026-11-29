@@ -15,6 +15,15 @@ describe('AcidMeltBackground', () => {
     expect(getByTestId('acid-melt').tagName).toBe('CANVAS');
   });
 
+  it('is 0.5 on phones (upright and sideways) and 0.2 on tablets and desktops', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const { getByTestId } = render(<AcidMeltBackground />);
+    const c = getByTestId('acid-melt');
+    expect(c.className).toContain('opacity-50');
+    expect(c.className).toContain('[@media(min-width:768px)_and_(min-height:501px)]:opacity-20');
+    expect(c.style.opacity).toBe('');
+  });
+
   it('starts nothing under prefers-reduced-motion', () => {
     window.matchMedia = ((q: string) => ({
       ...realMatchMedia(q),
