@@ -106,9 +106,9 @@
 
 ## Task 9: verification, design, docs
 
-- [ ] **9.1** `npm run build`, `npx vitest run`: clean, count above the Release 1 count.
-- [ ] **9.2** `design-critic` on the bar, playlist editor and phone line at 320/390/768/1280 and sideways.
-- [ ] **9.3** Docs: CLAUDE.md (SCHEDULE RUNNER section: requirements, failure matrix, lease, never rename AUTO), host guide new page (Windows Sleep Never, update active hours, keep window visible, allow automatic downloads, reload disarms), `build_guide.py` + PDF.
+- [x] **9.1** `npm run build`, `npx vitest run`: clean, 80 files / 921 tests (Release 1 was 72 / 720).
+- [x] **9.2** `design-critic` on the bar, playlist editor and phone line at 320/390/768/1280 and sideways (run per component as each was built; every round's fixes applied). Not shot: the live room with the phone line (needs a live broadcast, owner checks in V-A7).
+- [x] **9.3** Docs: CLAUDE.md (SCHEDULE RUNNER notes per task), the owner manual artifact (`mockups/2026-11-27-schedule-runner-manual/`), and the host guide: `build_guide.py` + PDF now 8 pages, page 6 corrected (an armed console does start shows; STARTING SOON 10 min then DELAYED), page 7 SCHEDULE RUNNER use, page 8 problems + PC and phone checklists. `restreamer/guide/README.md` updated.
 
 ## Task 10: rollout and validation (owner + agent, real PC)
 
