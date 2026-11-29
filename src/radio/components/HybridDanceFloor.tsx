@@ -4,8 +4,9 @@ import { AVATARS } from '../avatars';
 import type { PresenceEntry, Station } from '../types';
 import { NowPlaying } from './NowPlaying';
 import { PsyViz } from './PsyViz';
+import { AcidMeltBackground } from './AcidMeltBackground';
 import { PaStack } from './PaStack';
-import { BroadcasterAvatar, isCheering, padCrowd, readCrowdTestParam, type Rect } from './DanceFloor';
+import { BroadcasterAvatar, MOTES, isCheering, padCrowd, readCrowdTestParam, type Rect } from './DanceFloor';
 import { useCrowdMotion } from '../hooks/useCrowdMotion';
 import type { CrowdEnv } from '../crowdMotion';
 
@@ -226,7 +227,7 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
     viz: hybridVizCircle(box.w, box.h),
     rects: hybridObstacleRects(box.w, box.h, pill),
     radius: tile.radius,
-    speed: 26,
+    speed: 40,
   }), [box.w, box.h, tile.region, tile.radius, pill]);
   const nodes = useCrowdMotion(visible.map((e) => e.uid), crowdEnv, visible.length > 0);
 
@@ -234,6 +235,7 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
     <div ref={floorRef} className="relative w-full h-full overflow-hidden bg-[#05060f]">
       <div className="absolute inset-0 radio-nebula" aria-hidden="true" />
       <div className="absolute inset-0 radio-stars" aria-hidden="true" />
+      <AcidMeltBackground />
       <div className="absolute inset-x-0 top-0 h-2/5 radio-aurora" aria-hidden="true" />
       <div className="absolute inset-x-0 top-0 h-1/3 radio-stage-backdrop" aria-hidden="true" />
       <div className="absolute inset-x-0 bottom-0 h-[42%] radio-floor-glow" aria-hidden="true" />
@@ -246,6 +248,25 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
         data-testid="psyviz"
       >
         <PsyViz />
+      </div>
+
+      <div className="absolute inset-0 z-[1] pointer-events-none" aria-hidden="true">
+        {MOTES.map((m, i) => (
+          <span
+            key={i}
+            className="radio-mote absolute"
+            style={{
+              left: `${m.left}%`,
+              bottom: `${m.bottom}%`,
+              width: m.size,
+              height: m.size,
+              backgroundColor: m.color,
+              boxShadow: `0 0 6px ${m.color}`,
+              animationDuration: `${m.duration}s`,
+              animationDelay: `${m.delay}s`,
+            }}
+          />
+        ))}
       </div>
 
       {paW > 0 && (
