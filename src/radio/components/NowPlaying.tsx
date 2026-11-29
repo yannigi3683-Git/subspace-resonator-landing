@@ -36,12 +36,25 @@ export function NowPlaying({ station, nowPlaying, neon = false }: NowPlayingProp
   }, [mediaTitle]);
 
   // Marquee only when the text is wider than its box; otherwise it sits still (truncated).
+  // Re-measured on resize too: the stage box starts phone-narrow and widens once the floor is
+  // measured, and a one-shot reading made the desktop sign slide ~210px past the end of the name.
+  // The text's own padding (the stage sign's edge inset) is not overflow.
   useLayoutEffect(() => {
     const clip = clipRef.current;
     const el = textRef.current;
     if (!clip || !el) return;
-    const overflow = el.scrollWidth - clip.clientWidth;
-    setOverflowPx(overflow > 8 ? overflow : 0);
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const overflow = el.scrollWidth - pad - clip.clientWidth;
+      setOverflowPx(overflow > 8 ? overflow : 0);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(clip);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [text]);
 
   if (!text) {
@@ -64,16 +77,23 @@ export function NowPlaying({ station, nowPlaying, neon = false }: NowPlayingProp
     // Short labels (LIVE DJ, OFF AIR) keep the pixel font. Long titles switch to the narrower display
     // face, because the pixel font is about 1em per character.
     const long = text.length > 12;
+    // While it scrolls, the box edges fade over EDGE px and the text carries EDGE px of padding on
+    // each side (and travels 2*EDGE further), so at both pauses every letter sits clear of the fade
+    // instead of being cut in half by the box edge.
+    const EDGE = 10;
+    const neonStyle = marquee
+      ? ({ '--np-marquee': `${overflowPx + 2 * EDGE}px`, '--np-marquee-dur': `${durationSec}s`, paddingLeft: `${EDGE}px`, paddingRight: `${EDGE}px` } as CSSProperties)
+      : undefined;
     return (
       <div
         className={`${long ? 'font-display font-bold text-[13px] md:text-[16px] leading-tight tracking-[0.02em] py-1.5' : 'pixel text-[12px] md:text-[14px] leading-[1.5] py-1.5'} text-[#FF5CCB] radio-neon text-center max-w-full px-3 rounded-md bg-black/80 border border-[#FF00AA]/40`}
         title={text}
       >
-        <span ref={clipRef} className="block overflow-hidden">
+        <span ref={clipRef} className={`block overflow-hidden${marquee ? ' radio-np-edge-fade' : ''}`}>
           <span
             ref={textRef}
             className={`inline-block whitespace-nowrap${marquee ? ' radio-np-marquee' : ''}`}
-            style={marqueeStyle}
+            style={neonStyle}
           >
             {text}
           </span>

@@ -250,7 +250,7 @@ export function HybridDanceFloor({ presenceList, station, uid, nowPlaying }: Hyb
         <PsyViz />
       </div>
 
-      <div className="absolute inset-0 z-[3] pointer-events-none" aria-hidden="true">
+      <div className="absolute inset-0 z-[1] pointer-events-none" aria-hidden="true">
         {MOTES.map((m, i) => (
           <span
             key={i}
