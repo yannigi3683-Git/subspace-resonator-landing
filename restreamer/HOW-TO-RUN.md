@@ -103,8 +103,8 @@ line, save, and restart the restreamer window (it only reads `.env` when it star
 > same as the main PC. Boot check passed. Its `.env` ffmpeg line had been changed to the main PC's
 > path and crashed every GO LIVE; emptied again, and a private GO LIVE then passed
 > (`streamUrl published` 9 seconds in, no crash). The laptop runs ffmpeg 9.0.1, the main PC 8.x.
-> Old backups now live on the laptop's Desktop, not inside `C:\restreamer`. Not yet checked from
-> a listener's phone (`/radio?debug` should show `HLS (deep buffer)`).
+> Old backups now live on the laptop's Desktop, not inside `C:\restreamer`. Listener side reported
+> fine by the owner the same day (deep buffer heard on a phone). Not yet used in a public show.
 
 ### One important limit when broadcasting from the backup laptop
 
