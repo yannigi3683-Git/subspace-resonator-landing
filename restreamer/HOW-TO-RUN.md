@@ -85,10 +85,26 @@ The backup laptop's `C:\restreamer\src` folder must match the main PC. When a re
    node --env-file=.env src/index.mjs
    ```
    Wait for `restreamer watching station (sink: r2)`, then press Ctrl+C. That confirms the keys and connectivity are still working.
+   It does **not** prove the deep buffer works: ffmpeg is only started at GO LIVE, so a wrong
+   ffmpeg setting still passes this step.
+6. Do a short private GO LIVE with **only** the laptop's restreamer running (close the main PC's
+   window first). Within about 30 seconds the laptop's window must show `streamUrl published`
+   with no crash. Then END BROADCAST. This is the only step that proves the laptop is ready.
+
+**Never copy `.env` from the main PC to the laptop.** On the laptop the line must stay exactly
+`FFMPEG_PATH=` (empty), so ffmpeg is found by itself. The main PC's file points at
+`C:/Users/yanni/...`, a folder that does not exist on the laptop (its Windows user is `yannig`).
+With that line, every GO LIVE crashes the restreamer every few seconds with
+`spawn ... ffmpeg.exe ENOENT`, and listeners get no deep buffer. If you see that error, empty the
+line, save, and restart the restreamer window (it only reads `.env` when it starts).
+
 > **Current state (2026-12-01):** the backup laptop is up to date with master `fc3b21a`, including
 > the fix that retries a start with no audio (`src/playable.mjs`). `npm test`: 59 tests, 0 failed,
-> same as the main PC. Boot check passed (`restreamer watching station (sink: r2)`). Old backups
-> now live on the laptop's Desktop, not inside `C:\restreamer`. Still never used in a real show.
+> same as the main PC. Boot check passed. Its `.env` ffmpeg line had been changed to the main PC's
+> path and crashed every GO LIVE; emptied again, and a private GO LIVE then passed
+> (`streamUrl published` 9 seconds in, no crash). The laptop runs ffmpeg 9.0.1, the main PC 8.x.
+> Old backups now live on the laptop's Desktop, not inside `C:\restreamer`. Not yet checked from
+> a listener's phone (`/radio?debug` should show `HLS (deep buffer)`).
 
 ### One important limit when broadcasting from the backup laptop
 
