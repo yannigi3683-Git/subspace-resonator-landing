@@ -42,6 +42,57 @@ back to plain WebRTC.
 a good workaround on a shared PC: Windows only lets one person be on the screen at a time, so
 connecting to your own user bumps whoever else is using the machine to the lock screen.
 
+## Two machines: main PC and backup laptop
+
+There are two computers set up to run the restreamer.
+
+| Machine | Folder | Windows user |
+|---|---|---|
+| Main PC | `C:\Users\yanni\Documents\Subspace Resonator landing page\restreamer` | `yanni` |
+| Backup laptop | `C:\restreamer` | `yannig` |
+
+**Only one may run at a time.** Two copies running at once silently corrupt the stream — both write to the same place and overwrite each other's files, with nothing on screen to tell you. Before starting the backup laptop, make sure the black window on the main PC is closed, and the other way around.
+
+### Keeping the backup laptop up to date
+
+The backup laptop's `C:\restreamer\src` folder must match the main PC. When a restreamer fix ships, copy the new `src` folder across before the next show on that machine.
+
+**How to update:**
+
+1. On the main PC, copy this folder to a USB stick:
+   ```
+   C:\Users\yanni\Documents\Subspace Resonator landing page\restreamer\src
+   ```
+2. On the backup laptop, rename the old folder so you have a backup:
+   - Open `C:\restreamer` in File Explorer
+   - Right-click the `src` folder, Rename, call it `src-backup-YYYYMMDD`
+3. Paste the new `src` folder from the USB stick into `C:\restreamer`.
+4. Open PowerShell (press Start, type `PowerShell`, press Enter) and run these two commands — the first one moves into the right folder, the second runs the tests:
+   ```
+   cd C:\restreamer
+   npm test
+   ```
+   All tests must pass before you use it for a real show.
+5. Then run this (still from `C:\restreamer`):
+   ```
+   node --env-file=.env src/index.mjs
+   ```
+   Wait for `restreamer watching station (sink: r2)`, then press Ctrl+C. That confirms the keys and connectivity are still working.
+6. **Allow ffmpeg through Windows Firewall** (required once per machine — without this the restreamer connects but receives zero audio). Open PowerShell as Administrator (right-click → Run as administrator) and run:
+   ```powershell
+   $ffmpeg = (Get-Command ffmpeg).Source
+   New-NetFirewallRule -DisplayName "ffmpeg restreamer" -Direction Inbound -Program $ffmpeg -Action Allow -Profile Any
+   ```
+   You will not see a Windows prompt for this — it must be done manually. If the deep buffer shows STALLED and the restreamer log says `rtp packets so far 0` with no `cf connectionState connected` line, this step was missed.
+
+> **Current state (2026-11-29):** Backup laptop is current (master 529f7f8, 102 tests pass, boot check passed). Ready for use.
+
+### One important limit when broadcasting from the backup laptop
+
+If you go live from the backup laptop (browser + built-in file deck), **do not run Claude Code or any other heavy program on it at the same time.** The browser publisher and the restreamer both need steady CPU and network; a heavy parallel process starves the WebRTC connection and listeners get silence, with ON AIR still showing green and nothing warning you. Confirmed on three test sessions in September 2026.
+
+---
+
 ## Moving it to another computer
 
 Nothing in this program is tied to one machine. It uses no sound card and no local recording, so any
@@ -112,9 +163,14 @@ window and dies.
     while you are off air: it only watches and does nothing.
     - `Missing required env` means `.env` did not copy properly.
     - If it hangs with no line at all, the problem is your internet or the keys, not ffmpeg.
-11. Set the new computer to never sleep while plugged in: Settings, System, Power, Screen and sleep,
+11. **Allow ffmpeg through Windows Firewall.** Without this the restreamer connects but receives zero audio packets and the deep buffer never turns on. In the same Administrator PowerShell window:
+    ```powershell
+    $ffmpeg = (Get-Command ffmpeg).Source
+    New-NetFirewallRule -DisplayName "ffmpeg restreamer" -Direction Inbound -Program $ffmpeg -Action Allow -Profile Any
+    ```
+12. Set the new computer to never sleep while plugged in: Settings, System, Power, Screen and sleep,
     "When plugged in, put my device to sleep after" = Never.
-12. **Close the black window on this PC.** See the warning below.
+13. **Close the black window on this PC.** See the warning below.
 
 > **Why step 10 exists, and do not skip it.** The selfcheck in step 9 deliberately ignores `.env` and
 > finds ffmpeg on its own, because its job is to prove a brand-new machine works *before* `.env` has
