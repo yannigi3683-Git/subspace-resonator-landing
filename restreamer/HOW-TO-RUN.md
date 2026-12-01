@@ -204,6 +204,10 @@ badge shows `STALLED`.
   - This is what answers "the sound glitched sometime this afternoon, what was that?". Search the
     file for `GO LIVE` (the show, or your connection, started), `streamUrl published` (deep buffer
     is live), `ffmpeg exited` (the feed stopped and is being restarted) or `action error`.
+  - `action error start ffmpeg exited before the stream came up (rtp packets 0)` means the program
+    could not get your audio from Cloudflare on that try. It tries again by itself a few seconds
+    later, so you do nothing. If that line repeats over and over and `rtp packets` stays at 0, the
+    PC's network is blocking it: check the Windows Firewall allows Node.js on Private and Public.
   - Nothing private is in there. No chat, no listener names, no keys. Safe to send on if someone is
     helping you.
   - The files are small, a few kilobytes per show. Delete old ones any time you like, nothing
