@@ -42,6 +42,52 @@ back to plain WebRTC.
 a good workaround on a shared PC: Windows only lets one person be on the screen at a time, so
 connecting to your own user bumps whoever else is using the machine to the lock screen.
 
+## Two machines: main PC and backup laptop
+
+There are two computers set up to run the restreamer.
+
+| Machine | Folder | Windows user |
+|---|---|---|
+| Main PC | `C:\Users\yanni\Documents\Subspace Resonator landing page\restreamer` | `yanni` |
+| Backup laptop | `C:\restreamer` | `yannig` |
+
+**Only one may run at a time.** Two copies running at once silently corrupt the stream — both write to the same place and overwrite each other's files, with nothing on screen to tell you. Before starting the backup laptop, make sure the black window on the main PC is closed, and the other way around.
+
+### Keeping the backup laptop up to date
+
+The backup laptop's `C:\restreamer\src` folder must match the main PC. When a restreamer fix ships, copy the new `src` folder across before the next show on that machine.
+
+**How to update:**
+
+1. On the main PC, copy this folder to a USB stick:
+   ```
+   C:\Users\yanni\Documents\Subspace Resonator landing page\restreamer\src
+   ```
+2. On the backup laptop, rename the old folder so you have a backup:
+   - Open `C:\restreamer` in File Explorer
+   - Right-click the `src` folder, Rename, call it `src-backup-YYYYMMDD`
+3. Paste the new `src` folder from the USB stick into `C:\restreamer`.
+4. Open PowerShell (press Start, type `PowerShell`, press Enter) and run these two commands — the first one moves into the right folder, the second runs the tests:
+   ```
+   cd C:\restreamer
+   npm test
+   ```
+   All tests must pass before you use it for a real show.
+5. Then run this (still from `C:\restreamer`):
+   ```
+   node --env-file=.env src/index.mjs
+   ```
+   Wait for `restreamer watching station (sink: r2)`, then press Ctrl+C. That confirms the keys and connectivity are still working.
+> **Current state (2026-12-01):** the backup laptop has the 2026-11-29 code. The fix that retries a
+> start with no audio (`src/playable.mjs`) is newer: copy the new `src` folder over (steps 1-5 above)
+> before the next show on the laptop.
+
+### One important limit when broadcasting from the backup laptop
+
+If you go live from the backup laptop (browser + built-in file deck), **do not run Claude Code or any other heavy program on it at the same time.** The browser publisher and the restreamer both need steady CPU and network; a heavy parallel process starves the WebRTC connection and listeners get silence, with ON AIR still showing green and nothing warning you. Confirmed on three test sessions in September 2026.
+
+---
+
 ## Moving it to another computer
 
 Nothing in this program is tied to one machine. It uses no sound card and no local recording, so any
@@ -204,6 +250,14 @@ badge shows `STALLED`.
   - This is what answers "the sound glitched sometime this afternoon, what was that?". Search the
     file for `GO LIVE` (the show, or your connection, started), `streamUrl published` (deep buffer
     is live), `ffmpeg exited` (the feed stopped and is being restarted) or `action error`.
+  - `cf connectionState connecting` with no `connected` after it, then
+    `action error start ffmpeg exited before the stream came up (rtp packets 0)`, means the program
+    could not reach Cloudflare on that try. It tries again by itself a few seconds later, so you do
+    nothing. Only if every retry shows the same thing, check that Windows Firewall allows **Node.js**
+    (Private and Public) and that this network does not block UDP. A firewall rule for ffmpeg does
+    not affect this: ffmpeg only receives audio from Node inside the same PC (2026-11-30, backup
+    laptop: the first try got 0 packets, the retry 10 minutes later connected in 1 second with
+    nothing changed).
   - Nothing private is in there. No chat, no listener names, no keys. Safe to send on if someone is
     helping you.
   - The files are small, a few kilobytes per show. Delete old ones any time you like, nothing
