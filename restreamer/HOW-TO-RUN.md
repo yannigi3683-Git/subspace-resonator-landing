@@ -85,11 +85,10 @@ The backup laptop's `C:\restreamer\src` folder must match the main PC. When a re
    node --env-file=.env src/index.mjs
    ```
    Wait for `restreamer watching station (sink: r2)`, then press Ctrl+C. That confirms the keys and connectivity are still working.
-> **Current state (2026-12-01):** the backup laptop has the 2026-11-29 code. The fix that retries a
-> start with no audio (`src/playable.mjs`) is newer: copy the new `src` folder over (steps 1-5 above)
-> before the next show on the laptop. The first try on 2026-12-01 copied the website's `src` and
-> an older restreamer copy, with the old backup left inside `C:\restreamer`: redo it with the
-> steps above.
+> **Current state (2026-12-01):** the backup laptop is up to date with master `fc3b21a`, including
+> the fix that retries a start with no audio (`src/playable.mjs`). `npm test`: 59 tests, 0 failed,
+> same as the main PC. Boot check passed (`restreamer watching station (sink: r2)`). Old backups
+> now live on the laptop's Desktop, not inside `C:\restreamer`. Still never used in a real show.
 
 ### One important limit when broadcasting from the backup laptop
 
