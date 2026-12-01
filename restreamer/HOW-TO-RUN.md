@@ -78,14 +78,9 @@ The backup laptop's `C:\restreamer\src` folder must match the main PC. When a re
    node --env-file=.env src/index.mjs
    ```
    Wait for `restreamer watching station (sink: r2)`, then press Ctrl+C. That confirms the keys and connectivity are still working.
-6. **Allow ffmpeg through Windows Firewall** (required once per machine — without this the restreamer connects but receives zero audio). Open PowerShell as Administrator (right-click → Run as administrator) and run:
-   ```powershell
-   $ffmpeg = (Get-Command ffmpeg).Source
-   New-NetFirewallRule -DisplayName "ffmpeg restreamer" -Direction Inbound -Program $ffmpeg -Action Allow -Profile Any
-   ```
-   You will not see a Windows prompt for this — it must be done manually. If the deep buffer shows STALLED and the restreamer log says `rtp packets so far 0` with no `cf connectionState connected` line, this step was missed.
-
-> **Current state (2026-11-29):** Backup laptop is current (master 529f7f8, 102 tests pass, boot check passed). Ready for use.
+> **Current state (2026-12-01):** the backup laptop has the 2026-11-29 code. The fix that retries a
+> start with no audio (`src/playable.mjs`) is newer: copy the new `src` folder over (steps 1-5 above)
+> before the next show on the laptop.
 
 ### One important limit when broadcasting from the backup laptop
 
@@ -163,14 +158,9 @@ window and dies.
     while you are off air: it only watches and does nothing.
     - `Missing required env` means `.env` did not copy properly.
     - If it hangs with no line at all, the problem is your internet or the keys, not ffmpeg.
-11. **Allow ffmpeg through Windows Firewall.** Without this the restreamer connects but receives zero audio packets and the deep buffer never turns on. In the same Administrator PowerShell window:
-    ```powershell
-    $ffmpeg = (Get-Command ffmpeg).Source
-    New-NetFirewallRule -DisplayName "ffmpeg restreamer" -Direction Inbound -Program $ffmpeg -Action Allow -Profile Any
-    ```
-12. Set the new computer to never sleep while plugged in: Settings, System, Power, Screen and sleep,
+11. Set the new computer to never sleep while plugged in: Settings, System, Power, Screen and sleep,
     "When plugged in, put my device to sleep after" = Never.
-13. **Close the black window on this PC.** See the warning below.
+12. **Close the black window on this PC.** See the warning below.
 
 > **Why step 10 exists, and do not skip it.** The selfcheck in step 9 deliberately ignores `.env` and
 > finds ffmpeg on its own, because its job is to prove a brand-new machine works *before* `.env` has
@@ -260,10 +250,14 @@ badge shows `STALLED`.
   - This is what answers "the sound glitched sometime this afternoon, what was that?". Search the
     file for `GO LIVE` (the show, or your connection, started), `streamUrl published` (deep buffer
     is live), `ffmpeg exited` (the feed stopped and is being restarted) or `action error`.
-  - `action error start ffmpeg exited before the stream came up (rtp packets 0)` means the program
-    could not get your audio from Cloudflare on that try. It tries again by itself a few seconds
-    later, so you do nothing. If that line repeats over and over and `rtp packets` stays at 0, the
-    PC's network is blocking it: check the Windows Firewall allows Node.js on Private and Public.
+  - `cf connectionState connecting` with no `connected` after it, then
+    `action error start ffmpeg exited before the stream came up (rtp packets 0)`, means the program
+    could not reach Cloudflare on that try. It tries again by itself a few seconds later, so you do
+    nothing. Only if every retry shows the same thing, check that Windows Firewall allows **Node.js**
+    (Private and Public) and that this network does not block UDP. A firewall rule for ffmpeg does
+    not affect this: ffmpeg only receives audio from Node inside the same PC (2026-11-30, backup
+    laptop: the first try got 0 packets, the retry 10 minutes later connected in 1 second with
+    nothing changed).
   - Nothing private is in there. No chat, no listener names, no keys. Safe to send on if someone is
     helping you.
   - The files are small, a few kilobytes per show. Delete old ones any time you like, nothing
