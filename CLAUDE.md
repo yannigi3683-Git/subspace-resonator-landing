@@ -16,6 +16,12 @@ GitHub: https://github.com/yannigi3683-Git/subspace-resonator-landing
 4. BEFORE rewinding history (stash, rebase, reset --hard, branch rewind), run `git log --oneline master..HEAD` and rescue any commit unique to that branch first. A rewind silently drops commits from the working tree.
 5. PowerShell 5.1 gotcha: NEVER gate on `if ($?)` after `... 2>&1 | Out-Null` on a native command (git, npm). They write normal status to stderr, which flips `$?` to false and silently skips the block. Gate on `$LASTEXITCODE -eq 0`, or mute one stream with `2>$null`. Never pipe native stderr into the pipeline just to silence it.
 
+6. NEVER LEAVE WORK ONLY ON A DISK. A session that edits files on the owner's PC commits and pushes them (its own branch) before it ends, or says plainly that it did not. On 2026-12-01 a 58-line guide section sat uncommitted on the main PC for two days, invisible to every other session, and blocked the next update.
+
+**Two rules from the 2026-11-30 deep-buffer incident:**
+- **A diagnosis written into a guide or CLAUDE.md must cite its evidence, and must fit ALL of it.** The ffmpeg firewall step blamed a firewall for a failure that a retry fixed 10 minutes later with nothing changed; a firewall is deterministic, so that one fact ruled it out, and the code (`rtpCount` counts before ffmpeg, ffmpeg listens on `127.0.0.1`) ruled it out twice. If the evidence does not single out a cause, write "cause unknown" and what to try, never a confident "required" step. Before telling the owner a cause, check the claim against the code path it names.
+- **Never assume how a machine gets its code.** Ask, or find out (folder screenshot, `.git` present or not), before giving update steps. The answer is recorded: main PC = git checkout, backup laptop = hand-copied `C:\restreamer` updated by USB. Any restreamer fix is "shipped" only when BOTH machines have it; say so in the hand-off.
+
 Each feature is a first-class isolated unit: its own branch plus its own spec/plan/qa docs under `docs/superpowers/`. Do not interleave two features' code, commits, or docs.
 
 ---
