@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Repeat, Shuffle, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Repeat, Shuffle, Trash2, ChevronDown, ChevronUp, Upload } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
@@ -11,7 +11,9 @@ import { shouldStartCrossfade } from '../rtc/crossfade';
 import { QUALITY_PRESETS, QUALITY_LABELS, isBitrateAdapting, type QualityKey } from '../rtc/audioQuality';
 import { formatClock, formatSetClock } from '../format';
 import { loadHostPrefs, saveHostPrefs } from '../hostPrefs';
-import { extractArtwork } from '../artwork';
+import { extractTrackMeta, type TrackTags } from '../artwork';
+import { computeSetTimes, formatClockTime } from '../setTimes';
+import { carriesFiles, collectDroppedAudio, isAudioFile } from '../dropFiles';
 import type { NowPlayingMode } from '../nowPlaying';
 import { useStation } from '../hooks/useStation';
 import { useDeepBufferStatus } from '../hooks/useDeepBufferStatus';
@@ -95,6 +97,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const [repeatAll, setRepeatAll] = useState(false);
   const [playlistExpanded, setPlaylistExpanded] = useState(false);
   const [durations, setDurations] = useState<Record<string, number>>({});
+  // Mirrors crossfadingRef for rendering: while a fade runs, edits that would cancel it are locked.
+  const [fading, setFading] = useState(false);
+  const [currentTags, setCurrentTags] = useState<TrackTags>({});
+  const [dropActive, setDropActive] = useState(false);
+  // Re-renders the estimated times while the deck is idle (position updates drive it when live).
+  const [, setClockTick] = useState(0);
   const probedIdsRef = useRef<Set<string>>(new Set());
   // Host-saved defaults (crossfade / jitter buffer), falling back to the built-ins.
   const [savedPrefs, setSavedPrefs] = useState(loadHostPrefs);
@@ -256,6 +264,40 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const queueTotalSec = queue.reduce((sum, t) => sum + (durations[t.id] ?? 0), 0);
   const queueTotalPartial = queue.some((t) => !durations[t.id]);
 
+  // Estimated start per row, time to go and end time (spec D4). Estimates only: `~` in the UI.
+  const curIdx = queue.findIndex((t) => t.id === currentTrackId);
+  const deckOnAir = status === 'live' && filePlaying && curIdx >= 0;
+  const nowMs = Date.now();
+  const setTimes = computeSetTimes({
+    lengths: queue.map((t) => (durations[t.id] ? durations[t.id] : null)),
+    currentIndex: Math.max(curIdx, 0),
+    playing: deckOnAir,
+    positionSec: position.cur,
+    autoMix,
+    fadeSec: crossfadeSec,
+    repeat: repeatAll,
+    now: nowMs,
+  });
+  const playedCount = curIdx > 0 ? curIdx : 0;
+  const setLine = (() => {
+    if (queue.length === 0) return '';
+    if (status !== 'idle' && status !== 'live') return `${queue.length} TRACKS IN THE SET`;
+    const end = repeatAll
+      ? 'REPEAT ON · THE SET LOOPS'
+      : setTimes.endAt === null
+        ? 'END TIME UNKNOWN · A LENGTH IS UNREADABLE'
+        : (() => {
+            const t = formatClockTime(setTimes.endAt, nowMs);
+            const [hhmm, plus] = t.split('+');
+            return `ENDS ~${hhmm}${plus ? ` (+${plus} DAY)` : ''}`;
+          })();
+    const fades = autoMix && queue.length > 1 ? ` WITH ${crossfadeSec}s FADES` : '';
+    const togo = setTimes.toGoSec === null ? '' : ` · ${formatSetClock(setTimes.toGoSec)}${deckOnAir ? ' TO GO' : ''}${fades}`;
+    if (deckOnAir) return `${setTimes.left} LEFT AFTER THIS${togo} · ${end}`;
+    const when = setTimes.endAt === null ? '' : status === 'live' ? ' IF THE DECK STARTS NOW' : ' IF YOU GO LIVE NOW';
+    return `${queue.length} TRACKS${togo} · ${end}${when}`;
+  })();
+
   // Read the length of every newly queued file so the playlist can show per-track and
   // total set time. Started ids live in a ref, NOT in the effect deps: keying the effect on
   // `durations` restarts every still-pending probe each time one resolves, so a 50-file
@@ -277,6 +319,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       });
     }
   }, [queue]);
+
+  useEffect(() => {
+    if (queue.length === 0) return;
+    const id = setInterval(() => setClockTick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, [queue.length]);
 
   // Mirror status up to the parent (AdminConsole) for the cross-tab live indicator.
   const onStatusChangeRef = useRef(onStatusChange);
@@ -439,6 +487,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     }
     artThumbRef.current = null;
     setCurrentArtUrl(null);
+    setCurrentTags({});
   }
 
   function resetCrossfade() {
@@ -447,6 +496,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       crossfadeTimerRef.current = null;
     }
     crossfadingRef.current = false;
+    setFading(false);
     altElRef.current?.pause();
     altElRef.current = null;
     altIdRef.current = null;
@@ -463,6 +513,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       crossfadeTimerRef.current = null;
     }
     crossfadingRef.current = false;
+    setFading(false);
     const mixer = mixerRef.current;
     altElRef.current?.pause();
     if (altElRef.current) loadedTrackIds.delete(altElRef.current);
@@ -699,11 +750,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     clearArtwork();
     publishNowPlaying(); // name now, art (if any) follows
     try {
-      const art = await extractArtwork(file);
-      if (!art || currentIdRef.current !== trackId) {
+      const { art, tags } = await extractTrackMeta(file);
+      if (currentIdRef.current !== trackId) {
         art?.objectUrl && URL.revokeObjectURL(art.objectUrl);
         return;
       }
+      setCurrentTags(tags);
+      if (!art) return;
       artObjUrlRef.current = art.objectUrl;
       artThumbRef.current = art.thumbDataUrl;
       setCurrentArtUrl(art.objectUrl);
@@ -877,6 +930,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     if (!inEl || !inId) return;
 
     crossfadingRef.current = true;
+    setFading(true);
     fadingInIdRef.current = nextTrack.id;
     const sec = crossfadeRef.current;
     loadInto(inEl, nextTrack);
@@ -923,6 +977,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     }
     setFilePlaying(true);
     crossfadingRef.current = false;
+    setFading(false);
     pendingEndRef.current = false;
   }
 
@@ -988,9 +1043,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // Folder picker (webkitdirectory) returns every file in the folder tree; keep only audio.
   function handleFolderAdd(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files?.length) return;
-    const audio = Array.from(e.target.files).filter(
-      (f) => f.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|aac|ogg|aiff?)$/i.test(f.name),
-    );
+    const audio = Array.from(e.target.files).filter(isAudioFile);
     if (audio.length) {
       deckRef.current.add(audio);
       setQueue([...deckRef.current.state.queue]);
@@ -1031,6 +1084,46 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
 
   function handleMoveTrack(fromIdx: number, toIdx: number) {
     withFadeAborted(() => deckRef.current.move(fromIdx, toIdx));
+  }
+
+  // NEXT on a row: play this track right after the current one. Locked during a fade (the button
+  // is not rendered), so it never cancels one; focus follows the moved row.
+  function handleCueNext(id: string) {
+    if (crossfadingRef.current) return;
+    if (!deckRef.current.cueNext(id)) return;
+    setQueue([...deckRef.current.state.queue]);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>(`[data-track-row="${id}"]`)?.focus();
+    });
+  }
+
+  // Remove every track above the current one. Locked during a fade.
+  function handleClearPlayed() {
+    if (crossfadingRef.current) return;
+    if (deckRef.current.clearPlayed() === 0) return;
+    setQueue([...deckRef.current.state.queue]);
+    dropOrphanedPlayback();
+  }
+
+  // Appending never changes deck.next, except with REPEAT on, where the queue wraps: then an add
+  // during a fade could change the incoming track, so it waits for the fade like other edits.
+  const addLocked = fading && repeatAll;
+
+  async function handleDeckDrop(e: React.DragEvent) {
+    if (!carriesFiles(e.dataTransfer?.types)) return; // a playlist row being moved, not files
+    e.preventDefault();
+    setDropActive(false);
+    if (addLocked) return;
+    const audio = await collectDroppedAudio(e.dataTransfer);
+    if (!audio.length) return;
+    deckRef.current.add(audio);
+    setQueue([...deckRef.current.state.queue]);
+  }
+
+  function handleDeckDragOver(e: React.DragEvent) {
+    if (!carriesFiles(e.dataTransfer?.types)) return;
+    e.preventDefault();
+    if (!dropActive) setDropActive(true);
   }
 
   function handleTrackGainChange(source: 'device' | 'file' | 'mic', value: number) {
@@ -1146,7 +1239,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
 
       {/* File deck — at the top so the host can load tracks before going live */}
       <div className="flex flex-col gap-2 pt-2 border-t border-border/50">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3">
             <span className="font-mono text-[11px] tracking-widest text-muted-foreground">
               FILE DECK {queue.length > 0 && `(${queue.length})`}
@@ -1169,7 +1262,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
               </button>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {queue.length > 0 && (
               <button
                 type="button"
@@ -1187,6 +1280,17 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 REPEAT
               </button>
             )}
+            {fading ? (
+              <span
+                role="status"
+                data-testid="fade-lock"
+                title="Shuffle, remove, reorder, NEXT and CLEAR PLAYED come back when the fade ends"
+                className="flex items-center font-mono text-[11px] tracking-widest border border-amber-500/70 bg-amber-500/10 text-amber-300 px-3 min-h-[44px]"
+              >
+                CROSSFADING · EDITS LOCKED
+              </span>
+            ) : (
+              <>
             <button
               type="button"
               onClick={handleShuffle}
@@ -1198,6 +1302,15 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             </button>
             <button
               type="button"
+              onClick={handleClearPlayed}
+              disabled={playedCount === 0}
+              title={playedCount ? `Remove the ${playedCount} tracks above the one playing` : 'No played tracks to remove'}
+              className="flex items-center gap-1 font-mono text-[11px] border border-border px-3 py-2 hover:bg-primary/10 transition-colors min-h-[44px] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+            >
+              CLEAR PLAYED{playedCount > 0 && ` (${playedCount})`}
+            </button>
+            <button
+              type="button"
               onClick={handleClearAll}
               disabled={queue.length === 0}
               className="flex items-center gap-1 font-mono text-[11px] border border-border px-3 py-2 text-muted-foreground hover:text-destructive hover:border-destructive transition-colors min-h-[44px] disabled:opacity-40 disabled:hover:text-muted-foreground disabled:hover:border-border disabled:cursor-not-allowed"
@@ -1205,6 +1318,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               REMOVE ALL
             </button>
+              </>
+            )}
             <label className="flex items-center cursor-pointer">
               <span className="font-mono text-[11px] border border-border px-3 py-2 hover:bg-primary/10 transition-colors min-h-[44px] flex items-center">
                 ADD FILES
@@ -1214,6 +1329,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 accept="audio/*"
                 multiple
                 className="sr-only"
+                disabled={addLocked}
                 onChange={handleFileAdd}
               />
             </label>
@@ -1224,6 +1340,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
               <input
                 type="file"
                 className="sr-only"
+                disabled={addLocked}
                 onChange={handleFolderAdd}
                 {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
               />
@@ -1231,6 +1348,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
           </div>
         </div>
 
+        <div
+          data-testid="deck-drop"
+          onDragOver={handleDeckDragOver}
+          onDragLeave={() => setDropActive(false)}
+          onDrop={(e) => { void handleDeckDrop(e); }}
+          className="flex flex-col gap-2"
+        >
         {queue.length > 0 ? (
           <ul className={`flex flex-col gap-1 overflow-y-auto ${playlistExpanded ? 'max-h-[70vh]' : 'max-h-44'}`} aria-label="Playlist">
             {queue.map((t, i) => {
@@ -1238,7 +1362,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
               return (
                 <li
                   key={t.id}
-                  draggable
+                  draggable={!fading}
                   onDragStart={() => { dragSrcIdx.current = i; }}
                   onDragOver={(e) => { e.preventDefault(); setDragOverIdx(i); }}
                   onDrop={() => {
@@ -1248,7 +1372,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   }}
                   onDragEnd={() => { dragSrcIdx.current = null; setDragOverIdx(null); }}
                   className={[
-                    'flex items-center gap-1 rounded',
+                    'flex items-center gap-1 rounded min-w-0',
                     dragOverIdx === i && dragSrcIdx.current !== i ? 'border-t-2 border-primary' : '',
                   ].join(' ')}
                 >
@@ -1259,9 +1383,10 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   <button
                     type="button"
                     onClick={() => handleJumpTo(t.id)}
+                    data-track-row={t.id}
                     aria-current={isCurrent ? 'true' : undefined}
                     className={[
-                      'flex-1 flex items-center gap-2 text-left min-h-[40px] px-2 rounded font-mono text-xs transition-colors',
+                      'flex-1 min-w-0 flex items-center gap-2 text-left min-h-[40px] px-2 rounded font-mono text-xs transition-colors',
                       isCurrent
                         ? 'bg-primary/20 text-foreground'
                         : 'text-muted-foreground hover:bg-primary/10',
@@ -1276,12 +1401,46 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                     </span>
                     <span className="truncate">{t.name}</span>
                   </button>
+                  {(() => {
+                    const played = curIdx >= 0 && i < curIdx;
+                    const at = setTimes.startAt[i];
+                    const label = played
+                      ? 'PLAYED'
+                      : at === null || at === undefined
+                        ? '--:--'
+                        : `~${formatClockTime(at, nowMs)}`;
+                    return (
+                      <span
+                        data-testid="airs-at"
+                        title={played ? 'Already played' : at == null ? 'Start time unknown' : 'Estimated start time'}
+                        className={`font-mono text-[10px] tabular-nums shrink-0 w-16 text-right ${played ? 'text-muted-foreground' : isCurrent ? 'text-primary' : 'text-sky-200'}`}
+                      >
+                        {label}
+                      </span>
+                    );
+                  })()}
                   <span className="font-mono text-[10px] tabular-nums text-muted-foreground shrink-0">
                     {durations[t.id] ? formatSetClock(durations[t.id]) : '--:--'}
                   </span>
+                  {!fading && i > Math.max(curIdx, 0) + 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleCueNext(t.id)}
+                      className="font-mono text-[10px] tracking-widest text-muted-foreground hover:text-primary border border-transparent hover:border-primary min-w-[44px] min-h-[44px] px-1"
+                      aria-label={`Play ${t.name} next`}
+                      title="Play next (the latest NEXT pick plays first)"
+                    >
+                      NEXT
+                    </button>
+                  ) : (
+                    <span className="min-w-[44px] shrink-0 text-center font-mono text-[10px] tracking-widest text-muted-foreground opacity-30" aria-hidden="true">
+                      NEXT
+                    </span>
+                  )}
                   <button
                     onClick={() => handleRemoveTrack(t.id)}
-                    className="font-mono text-[10px] text-muted-foreground hover:text-destructive min-w-[44px] min-h-[44px]"
+                    disabled={fading}
+                    className="font-mono text-[10px] text-muted-foreground hover:text-destructive min-w-[44px] min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted-foreground"
                     aria-label={`Remove ${t.name}`}
                   >
                     REMOVE
@@ -1295,10 +1454,28 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             Add audio files to build a set, or broadcast a live input only.
           </p>
         )}
-        <p className="font-mono text-[10px] text-muted-foreground/70">
-          Files play from your device only. Folder upload triggers a browser confirmation, but
-          nothing is uploaded to any server.
+        {setLine && (
+          <p data-testid="set-line" className="font-mono text-[11px] tracking-wider tabular-nums text-foreground border-l-2 border-sky-200/40 pl-3 py-1">
+            <span className="text-sky-200">SET </span>{setLine}
+          </p>
+        )}
+        <div
+          className={[
+            'hidden md:flex items-center gap-3 border-2 border-dashed px-3 py-2 transition-colors',
+            dropActive ? 'border-primary bg-primary/10' : 'border-border',
+            addLocked ? 'opacity-40' : '',
+          ].join(' ')}
+        >
+          <Upload className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <p className="font-mono text-[10px] text-muted-foreground flex-1 min-w-[12rem]">
+            <span className="text-foreground tracking-widest">DROP AUDIO FILES OR A FOLDER HERE</span>
+            {' '}· Plays from your device. Nothing is uploaded.
+          </p>
+        </div>
+        <p className="md:hidden font-mono text-[10px] text-muted-foreground/70">
+          Plays from your device. Nothing is uploaded.
         </p>
+        </div>
 
         {/* Transport: live deck control. Rendered for the whole broadcast, NOT only while the
             queue has tracks — REMOVE ALL used to delete the only PAUSE button from the page, which
@@ -1393,10 +1570,17 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   )}
                 </div>
                 <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
-                  <p className="font-mono text-xs text-primary truncate min-w-0">
-                    <span className="text-muted-foreground">NOW </span>
-                    {currentTrackName}
-                  </p>
+                  <div className="min-w-0 flex flex-col">
+                    <p className="font-mono text-xs text-primary truncate min-w-0">
+                      <span className="text-muted-foreground">NOW </span>
+                      {currentTrackName}
+                    </p>
+                    {(currentTags.artist || currentTags.album || currentTags.year) && (
+                      <p data-testid="now-tags" className="font-mono text-[10px] text-muted-foreground truncate min-w-0">
+                        {[currentTags.artist, currentTags.album, currentTags.year].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </div>
                   {position.dur > 0 && (
                     <p className="font-mono text-[11px] text-muted-foreground tabular-nums shrink-0">
                       {formatClock(scrub ?? position.cur)} / -{formatClock(position.dur - (scrub ?? position.cur))}

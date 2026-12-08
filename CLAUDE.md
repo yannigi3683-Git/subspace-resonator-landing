@@ -35,7 +35,7 @@ Each feature is a first-class isolated unit: its own branch plus its own spec/pl
 - **react-helmet-async** — dynamic `<head>` tags (SEO, Open Graph)
 - **lucide-react** — icons (never use emoji as icons)
 - **Fonts:** Space Grotesk (headings), Inter (body), JetBrains Mono (mono/labels)
-- **Test runner:** Vitest — all tests must pass before publishing; the count only grows, except when a feature is intentionally removed (2026-07-31 baseline: 60 files, 488 tests — the `api/importExtensions.test.ts` import guard on top of the 2026-07-30 deep-buffer status badge; GIFs were dropped earlier after Tenor's API shutdown, taking their 6 tests with them; 2026-09-10: 65 files, 558 tests; 2026-09-24: 67 files, 565 tests — `supabase/grants.test.ts` on top of work that had already moved the count to 66/559 without updating this line; 2026-10-11: 67 files, 576 tests — the host file-deck desync fix; 2026-10-12: 67 files, 579 tests — the host deck scrub bar; 2026-11-24: 68 files, 588 tests — the hybrid stage look (CHEER tests moved from ChatInput to LiveRoom), on `feat/hybrid-stage-look`; measured on `master` after that merge on 2026-11-25: 67 files, 587; 2026-11-25: 68 files, 601 — the `rls-probe` rebuild, `scripts/rlsProbeChecks.test.mjs`, on `fix/rls-probe`; 2026-11-26: 68 files, 604 — the probe crashed on its first live run because a refused read comes back as `data: null`, now covered; 2026-11-26: 72 files, 720 — the radio schedule, on `feat/radio-schedule`; 2026-11-28: 73 files, 728 — the Acid Melt stage, on `feat/stage-acid-melt`; 2026-11-29: 73 files, 732 — its design-critic fixes and the desktop opacity, same branch; 2026-11-29: 75 files, 744 — the Stage MilkDrop rotation, `StageViz` + `stageVizRotation`, on `feat/stage-milkdrop-viz`). The restreamer has its own `node --test` suite (`cd restreamer && npm test`): 49 tests as of 2026-11-15 (on `fix/restreamer-resume-numbering`; master has 44); 53 as of 2026-11-26 (on `fix/restreamer-publish-after-playlist`); 59 as of 2026-12-01 (`src/playable.test.mjs`, on `ccr-1c55914b-eq7v58`).
+- **Test runner:** Vitest — all tests must pass before publishing; the count only grows, except when a feature is intentionally removed (2026-07-31 baseline: 60 files, 488 tests — the `api/importExtensions.test.ts` import guard on top of the 2026-07-30 deep-buffer status badge; GIFs were dropped earlier after Tenor's API shutdown, taking their 6 tests with them; 2026-09-10: 65 files, 558 tests; 2026-09-24: 67 files, 565 tests — `supabase/grants.test.ts` on top of work that had already moved the count to 66/559 without updating this line; 2026-10-11: 67 files, 576 tests — the host file-deck desync fix; 2026-10-12: 67 files, 579 tests — the host deck scrub bar; 2026-11-24: 68 files, 588 tests — the hybrid stage look (CHEER tests moved from ChatInput to LiveRoom), on `feat/hybrid-stage-look`; measured on `master` after that merge on 2026-11-25: 67 files, 587; 2026-11-25: 68 files, 601 — the `rls-probe` rebuild, `scripts/rlsProbeChecks.test.mjs`, on `fix/rls-probe`; 2026-11-26: 68 files, 604 — the probe crashed on its first live run because a refused read comes back as `data: null`, now covered; 2026-11-26: 72 files, 720 — the radio schedule, on `feat/radio-schedule`; 2026-11-28: 73 files, 728 — the Acid Melt stage, on `feat/stage-acid-melt`; 2026-11-29: 73 files, 732 — its design-critic fixes and the desktop opacity, same branch; 2026-11-29: 75 files, 744 — the Stage MilkDrop rotation, `StageViz` + `stageVizRotation`, on `feat/stage-milkdrop-viz`; 2026-12-08: 77 files, 772 — host console H2 Phase 1, on `feat/host-console-h2`). The restreamer has its own `node --test` suite (`cd restreamer && npm test`): 49 tests as of 2026-11-15 (on `fix/restreamer-resume-numbering`; master has 44); 53 as of 2026-11-26 (on `fix/restreamer-publish-after-playlist`); 59 as of 2026-12-01 (`src/playable.test.mjs`, on `ccr-1c55914b-eq7v58`).
 
 ---
 
@@ -409,6 +409,21 @@ renders for the **whole** broadcast, not only while the queue has tracks: gating
 `queue.length > 0` meant REMOVE ALL deleted the only PAUSE button from the page, leaving the host
 with no way to stop the deck short of ending the show. The jump buttons step **30s**, not 10s,
 because a long set needs coarse moves.
+
+**Host console H2, Phase 1 (`feat/host-console-h2`, 2026-12-08).** Deck features from the approved
+H2 design (the full H2 look is Phase 2). Rows show an estimated start (`~21:45`, `PLAYED`, `--:--`,
+`+1` after midnight) and a NEXT button (`LocalDeck.cueNext`, the latest pick plays first); CLEAR
+PLAYED removes everything above the current track (`LocalDeck.clearPlayed`, no confirm, owner);
+a SET line gives tracks left, time to go and the end time; files and folders can be dropped on the
+deck (`dropFiles.ts`, row drags carry no `Files` type and are ignored); the now-playing line shows
+artist / album / year from the same `music-metadata` parse as the art (`extractTrackMeta`).
+**A crossfade LOCKS edits that would cancel it** (SHUFFLE, CLEAR PLAYED, REMOVE ALL, row REMOVE,
+drag, NEXT), shown as `CROSSFADING · EDITS LOCKED`: a cancelled fade snaps the outgoing track back
+to full level with no ramp. Transport (PREV/NEXT/seek/jump/PLAY) still cancels on purpose. ADD stays
+open during a fade, except with REPEAT on, where an append can change `deck.next`. Times are
+estimates from `setTimes.ts`: each transition overlaps by `min(fade, outgoing length)` with AUTO-MIX
+on, an unknown length makes the rest unknown, REPEAT has no end. dBFS meters from the mock are out
+(owner). Spec `docs/superpowers/specs/2026-12-08-host-console-h2-design.md`, QA in `qa/`.
 
 **The scrub bar under WHAT'S GOING OUT commits its seek on RELEASE, not during the drag, and
 that is a broadcast decision rather than a UI nicety.** It is a native `<input type="range">`

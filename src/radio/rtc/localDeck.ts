@@ -100,6 +100,29 @@ export class LocalDeck {
     return true;
   }
 
+  /** Move a track to play right after the current one. Returns false when it is already there. */
+  cueNext(id: string): boolean {
+    const from = this.queue.findIndex((t) => t.id === id);
+    const to = this.currentIndex + 1;
+    if (from <= this.currentIndex || from === to || to >= this.queue.length) return false;
+    this.move(from, to);
+    return true;
+  }
+
+  /** Remove every track above the current one. Returns how many were removed. */
+  clearPlayed(): number {
+    const n = this.currentIndex;
+    if (n <= 0) return 0;
+    for (const t of this.queue.slice(0, n)) URL.revokeObjectURL(t.url);
+    this.queue.splice(0, n);
+    this.currentIndex = 0;
+    return n;
+  }
+
+  get playedCount(): number {
+    return this.queue.length ? this.currentIndex : 0;
+  }
+
   clear(): void {
     for (const t of this.queue) URL.revokeObjectURL(t.url);
     this.queue = [];
