@@ -17,8 +17,24 @@ committee in two rounds (round 1: reject, 4 blockers; round 2: approve with fixe
 ## Scope
 
 Phase 1 adds the deck features H2 introduced to the existing single-column `GoLivePanel`.
-Phase 2 (separate branch, separate review, `design-critic` at every device size) ports the H2
-look and layout: walnut desk, three columns, vertical fader bay, centred ON AIR / DEEP BUFFER.
+Phase 2 ports the H2 look and layout: walnut desk, three columns, vertical fader bay, centred
+ON AIR / DEEP BUFFER. **Changed by owner decision, 2026-12-08:** Phase 2 was built on the SAME
+branch (`feat/host-console-h2`) instead of a separate one, after the owner opened the Phase 1
+preview and found the console "isn't at all as planned"; both phases are tested together on one
+preview and merged together. `design-critic` still reviews every device size.
+
+Phase 2 decisions:
+- **END BROADCAST now asks first.** The bar turns into "End the broadcast for all listeners?" with
+  YES, END BROADCAST and KEEP BROADCASTING, as in the mock. Nothing ends until YES. END PREVIOUS
+  BROADCAST (the orphaned-row cleanup) does not ask.
+- **Control size:** 28-32 px on a mouse, 44 px on touch (`@media (pointer:coarse)`), as the mock
+  does. The 44 px rule is for fingers; a desktop console at 44 px everywhere does not fit.
+- **The deep-buffer status and DOWNLOAD CHAT LOG render into the console header** through
+  `headerSlots` portals, so they show on every tab; without slots (tests) they render in the panel.
+- **The track info card hides between 1024 and 1279 px wide** (three columns leave the list too
+  narrow, measured 8 px for a title at 1024), and comes back in deck focus.
+- **Phones:** deck first, then input, faders, tuning; the status lamp is hidden below 768 px
+  (the header badge says the same) so the sticky GO LIVE bar stays short.
 
 Out of scope (owner, 2026-12-08): the dBFS RMS/PEAK readouts and OVER 0 warning drawn in the
 mock. Production keeps its current level bars; dBFS metering is a later feature that needs a

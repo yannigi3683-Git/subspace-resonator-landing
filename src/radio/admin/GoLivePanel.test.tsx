@@ -231,6 +231,7 @@ describe('GoLivePanel', () => {
     await waitFor(() => screen.getByTestId('end-btn'));
 
     fireEvent.click(screen.getByTestId('end-btn'));
+    fireEvent.click(screen.getByTestId('end-confirm-btn'));
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
@@ -241,6 +242,27 @@ describe('GoLivePanel', () => {
         }),
       );
     });
+  });
+
+  it('END BROADCAST asks first, and KEEP BROADCASTING leaves the show on air', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })));
+    mockPublisherConnect.mockImplementation(async () => {
+      publisherCallbacksRef.current?.onSessionReady('cf-test-keep');
+    });
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 'token'} />);
+    await waitFor(() => screen.getByTestId('go-live-btn'));
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+    vi.mocked(fetch).mockClear();
+
+    fireEvent.click(screen.getByTestId('end-btn'));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('End the broadcast for all listeners?');
+    fireEvent.click(screen.getByText('KEEP BROADCASTING'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('end-btn')).toHaveTextContent('END BROADCAST');
+    expect(fetch).not.toHaveBeenCalledWith('/api/rtc-session', expect.objectContaining({ body: expect.stringContaining('end-broadcast') }));
   });
 
   it('auto-downloads the chat transcript returned by end-broadcast', async () => {
@@ -262,6 +284,7 @@ describe('GoLivePanel', () => {
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
     fireEvent.click(screen.getByTestId('end-btn'));
+    fireEvent.click(screen.getByTestId('end-confirm-btn'));
 
     await waitFor(() => {
       expect(createObjectURL).toHaveBeenCalled();
@@ -300,7 +323,7 @@ describe('GoLivePanel', () => {
     mixerMock.mockClear();
 
     // Ensure the file actually landed in the deck before going live
-    await waitFor(() => expect(screen.getByText('track')).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByLabelText('Playlist')).getByText('track')).toBeInTheDocument());
 
     // First GO LIVE
     fireEvent.click(screen.getByTestId('go-live-btn'));
@@ -471,7 +494,7 @@ describe('GoLivePanel', () => {
     fireEvent.change(fileInput!);
 
     await waitFor(() => {
-      expect(screen.getByText('my track')).toBeInTheDocument();
+      expect(within(screen.getByLabelText('Playlist')).getByText('my track')).toBeInTheDocument();
     });
   });
 
@@ -638,7 +661,7 @@ describe('GoLivePanel', () => {
     });
     fireEvent.change(fileInput);
 
-    await waitFor(() => screen.getByText('broken'));
+    await waitFor(() => within(screen.getByLabelText('Playlist')).getByText('broken'));
     expect(within(screen.getByLabelText('Playlist')).getByText('--:--')).toBeInTheDocument();
   });
 });
@@ -657,7 +680,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
     const files = names.map((n) => new File([''], `${n}.mp3`, { type: 'audio/mpeg' }));
     Object.defineProperty(fileInput, 'files', { value: files, configurable: true });
     fireEvent.change(fileInput);
-    await waitFor(() => screen.getByText(names[0]));
+    await waitFor(() => within(screen.getByLabelText('Playlist')).getByText(names[0]));
 
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
@@ -882,7 +905,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       expect(el.pause).toHaveBeenCalled();
 
       addFiles(['bravo']);
-      await waitFor(() => screen.getByText('bravo'));
+      await waitFor(() => within(screen.getByLabelText('Playlist')).getByText('bravo'));
       el.play.mockClear();
       fireEvent.click(screen.getByLabelText('Play'));
 
@@ -1018,7 +1041,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       expect(mixer.addFileElement).not.toHaveBeenCalled();
 
       addFiles(['late']);
-      await waitFor(() => screen.getByText('late'));
+      await waitFor(() => within(screen.getByLabelText('Playlist')).getByText('late'));
       fireEvent.click(playlistJumpRows()[0]);
 
       expect(mixer.addFileElement).toHaveBeenCalledTimes(1);
@@ -1255,6 +1278,7 @@ describe('GoLivePanel title pre-fill from the schedule', () => {
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
     fireEvent.click(screen.getByTestId('end-btn'));
+    fireEvent.click(screen.getByTestId('end-confirm-btn'));
     await waitFor(() => screen.getByTestId('go-live-btn'));
     rerender(panel(GOA));
     await waitFor(() => expect(field().value).toBe('Goa Classics 1998'));
@@ -1279,7 +1303,7 @@ describe('GoLivePanel host console H2 deck features', () => {
     render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
     await waitFor(() => screen.getByTestId('go-live-panel'));
     setFiles(names);
-    await waitFor(() => screen.getByText(names[0]));
+    await waitFor(() => within(screen.getByLabelText('Playlist')).getByText(names[0]));
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
   }
@@ -1352,14 +1376,16 @@ describe('GoLivePanel host console H2 deck features', () => {
     const dropped = new File([''], 'dropped.mp3', { type: 'audio/mpeg' });
     const notAudio = new File([''], 'cover.jpg', { type: 'image/jpeg' });
     fireEvent.drop(zone, { dataTransfer: { types: ['Files'], items: [], files: [dropped, notAudio] } });
-    await waitFor(() => expect(screen.getByText('dropped')).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByLabelText('Playlist')).getByText('dropped')).toBeInTheDocument());
     expect(screen.queryByText('cover')).not.toBeInTheDocument();
   });
 
   it('shows the embedded artist, album and year under the track on air', async () => {
     await goLiveWithFiles(['tagged']);
     await waitFor(() =>
-      expect(screen.getByTestId('now-tags')).toHaveTextContent('Subspace Resonator · The Continuum · 2026'));
+      expect(screen.getByTestId('now-tags')).toHaveTextContent('ARTISTSubspace Resonator'));
+    expect(screen.getByTestId('now-tags')).toHaveTextContent('ALBUMThe Continuum');
+    expect(screen.getByTestId('now-tags')).toHaveTextContent('YEAR2026');
   });
 
   it('with REPEAT on, adding files waits for the fade too', async () => {

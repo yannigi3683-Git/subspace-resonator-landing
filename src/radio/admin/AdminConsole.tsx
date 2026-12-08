@@ -80,85 +80,94 @@ export default function AdminConsole({ supabase, authToken }: Props) {
   const onAir = broadcastStatus === 'live';
   const transitioning = broadcastStatus === 'starting' || broadcastStatus === 'ending';
 
+  // Header slots the broadcast panel renders its deep-buffer status and chat-log button into.
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const headerSlots = useMemo(() => ({ status: statusSlot, actions: actionsSlot }), [statusSlot, actionsSlot]);
+  const onBroadcastTab = activeTab === 'broadcast';
+
   return (
-    <main className="min-h-screen bg-background text-foreground px-4 py-8 max-w-2xl mx-auto">
-      <div className="flex items-start justify-between gap-4 mb-6">
-        <div>
-          <p className="font-mono text-[11px] tracking-[0.35em] text-muted-foreground mb-2">
-            // SUBSPACE RADIO LIVE
-          </p>
-          <h1 className="font-display text-2xl">HOST CONSOLE</h1>
+    <main
+      className={`min-h-screen text-[#F5F1E8] px-3 py-3 md:px-4 max-w-[1840px] mx-auto flex flex-col gap-3 ${onBroadcastTab ? 'lg:h-[100dvh] lg:min-h-0' : ''}`}
+      style={{ background: 'radial-gradient(ellipse at 50% 0%,rgba(244,226,184,.06),transparent 60%),#141210' }}
+    >
+      <header className="shrink-0 flex flex-wrap min-[760px]:grid min-[760px]:[grid-template-columns:minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 min-[760px]:gap-x-4">
+        <div className="min-w-0 w-full min-[760px]:w-auto">
+          <h1 className="font-display text-[19px] font-bold tracking-[0.04em] leading-tight">HOST CONSOLE</h1>
+          <p className="font-mono text-[11px] tracking-[0.3em] text-[#C2BDB1]">// SUBSPACE RADIO LIVE</p>
         </div>
 
-        {/* Persistent ON AIR / OFF AIR badge — visible on every tab so the host always
-            knows whether audio is going out, and can jump back to stop it. */}
-        <button
-          type="button"
-          onClick={() => setActiveTab('broadcast')}
-          data-testid="broadcast-status-badge"
-          aria-live="polite"
-          className={[
-            'font-mono text-[11px] tracking-widest px-3 min-h-[44px] border transition-colors shrink-0',
-            onAir
-              ? 'border-red-500 text-red-400 hover:bg-red-500/10'
-              : transitioning
-                ? 'border-amber-500 text-amber-400 hover:bg-amber-500/10'
-                : 'border-border text-muted-foreground hover:bg-primary/10',
-          ].join(' ')}
-        >
-          {onAir ? (
-            <span className="inline-flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" aria-hidden="true" />
-              ON AIR
-            </span>
-          ) : transitioning ? (
-            broadcastStatus === 'starting' ? 'CONNECTING…' : 'ENDING…'
-          ) : (
-            'OFF AIR'
-          )}
-        </button>
-      </div>
-
-      {/* Tab bar */}
-      <nav className="flex gap-0 mb-6 border border-border w-fit">
-        {(['broadcast', 'schedule', 'moderation'] as Tab[]).map((tab) => (
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* Persistent ON AIR / OFF AIR badge — visible on every tab so the host always
+              knows whether audio is going out, and can jump back to stop it. */}
           <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
+            type="button"
+            onClick={() => setActiveTab('broadcast')}
+            data-testid="broadcast-status-badge"
+            aria-live="polite"
             className={[
-              'font-mono text-[11px] tracking-widest px-5 min-h-[44px] transition-colors',
-              activeTab === tab
-                ? 'bg-primary/20 text-foreground'
-                : 'text-muted-foreground hover:text-foreground hover:bg-primary/10',
+              'font-mono text-[11px] tracking-[0.2em] px-3 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] border rounded-[5px] shrink-0 bg-[#141518]',
+              onAir ? 'border-[#FF8A84] text-[#FF8A84]' : transitioning ? 'border-[#FF9F1C] text-[#FF9F1C]' : 'border-[#9A9DA5] text-[#C2BDB1]',
             ].join(' ')}
-            aria-current={activeTab === tab ? 'page' : undefined}
           >
-            {tab.toUpperCase()}
+            {onAir ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#D92B25] animate-pulse" aria-hidden="true" />
+                ON AIR
+              </span>
+            ) : transitioning ? (
+              broadcastStatus === 'starting' ? 'CONNECTING…' : 'ENDING…'
+            ) : (
+              'OFF AIR'
+            )}
           </button>
-        ))}
-      </nav>
+          <span ref={setStatusSlot} className="contents" />
+        </div>
+
+        <div className="contents min-[760px]:flex items-center gap-3 flex-wrap min-[760px]:justify-end">
+          <span ref={setActionsSlot} className="contents" />
+          <nav className="flex border border-[#9A9DA5] rounded-[5px] overflow-hidden">
+            {(['broadcast', 'schedule', 'moderation'] as Tab[]).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={[
+                  'font-mono text-[11px] tracking-[0.15em] px-3.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px]',
+                  activeTab === tab ? 'bg-[#45474D] text-[#F5F1E8] shadow-[inset_0_-2px_0_#EDE5CF]' : 'text-[#C2BDB1] hover:text-[#F5F1E8]',
+                ].join(' ')}
+                aria-current={activeTab === tab ? 'page' : undefined}
+              >
+                {tab.toUpperCase()}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
 
       {/* GoLivePanel stays MOUNTED across tab changes — unmounting it would silently
           orphan a live RTCPeerConnection/AudioContext (audio keeps streaming) while the
           remounted panel resets to GO LIVE, lying about the broadcast state. */}
-      <div className={activeTab === 'broadcast' ? '' : 'hidden'}>
+      <div className={onBroadcastTab ? 'flex flex-col lg:flex-1 lg:min-h-0' : 'hidden'}>
         <GoLivePanel
           supabase={supabase}
           authToken={authToken}
           listenerCount={listenerCount}
           onStatusChange={setBroadcastStatus}
           suggestedTitle={suggestedTitle}
+          headerSlots={headerSlots}
         />
       </div>
 
       {activeTab === 'schedule' && (
-        <ScheduleBoundary>
-          <SchedulePanel schedule={schedule} getNow={getNow} />
-        </ScheduleBoundary>
+        <div className="w-full max-w-2xl mx-auto">
+          <ScheduleBoundary>
+            <SchedulePanel schedule={schedule} getNow={getNow} />
+          </ScheduleBoundary>
+        </div>
       )}
 
       {activeTab === 'moderation' && (
-        <section className="section-border p-6">
+        <section className="section-border p-6 w-full max-w-2xl mx-auto">
           <p className="font-mono text-[11px] tracking-[0.35em] text-muted-foreground mb-4">
             // MODERATION
           </p>
