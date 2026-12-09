@@ -91,10 +91,10 @@ export default function AdminConsole({ supabase, authToken }: Props) {
       className={`min-h-screen text-[#F5F1E8] px-3 py-3 md:px-4 max-w-[1840px] mx-auto flex flex-col gap-3 ${onBroadcastTab ? 'lg:h-[100dvh] lg:min-h-0' : ''}`}
       style={{ background: 'radial-gradient(ellipse at 50% 0%,rgba(244,226,184,.06),transparent 60%),#141210' }}
     >
-      <header className="shrink-0 flex flex-wrap min-[760px]:grid min-[760px]:[grid-template-columns:minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 min-[760px]:gap-x-4">
-        <div className="min-w-0 w-full min-[760px]:w-auto">
+      <header className="shrink-0 flex flex-wrap lg:grid lg:[grid-template-columns:minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 lg:gap-x-4">
+        <div className="min-w-0 w-full lg:w-auto">
           <h1 className="font-display text-[19px] font-bold tracking-[0.04em] leading-tight">HOST CONSOLE</h1>
-          <p className="font-mono text-[11px] tracking-[0.3em] text-[#C2BDB1]">// SUBSPACE RADIO LIVE</p>
+          <p className="max-md:hidden font-mono text-[11px] tracking-[0.3em] text-[#C2BDB1]">// SUBSPACE RADIO LIVE</p>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
@@ -124,7 +124,7 @@ export default function AdminConsole({ supabase, authToken }: Props) {
           <span ref={setStatusSlot} className="contents" />
         </div>
 
-        <div className="contents min-[760px]:flex items-center gap-3 flex-wrap min-[760px]:justify-end">
+        <div className="contents lg:flex items-center gap-3 flex-wrap lg:justify-end">
           <span ref={setActionsSlot} className="contents" />
           <nav className="flex border border-[#9A9DA5] rounded-[5px] overflow-hidden">
             {(['broadcast', 'schedule', 'moderation'] as Tab[]).map((tab) => (
