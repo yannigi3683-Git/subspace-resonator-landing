@@ -244,4 +244,50 @@ describe('HostMixer', () => {
     mixer.stop();
     expect(mixer.entries).toHaveLength(0);
   });
+
+  // --- sourceLevel: read-only per-source tap ---
+
+  async function startWithTappedFile() {
+    await mixer.start();
+    const srcGain = makeGainNode();
+    const tap = makeAnalyserNode();
+    ctxMock.createGain.mockReturnValueOnce(srcGain);
+    ctxMock.createAnalyser.mockReturnValueOnce(tap);
+    tap.getFloatTimeDomainData.mockImplementation((buf: Float32Array) => buf.fill(0.2));
+    const id = mixer.addFileElement({} as HTMLAudioElement);
+    return { id, srcGain, tap };
+  }
+
+  it('sourceLevel returns 0 for an unknown id', async () => {
+    await mixer.start();
+    expect(mixer.sourceLevel('nope')).toBe(0);
+  });
+
+  it("sourceLevel reads the source's post-gain signal through a tap that goes nowhere", async () => {
+    const { id, srcGain, tap } = await startWithTappedFile();
+    expect(mixer.sourceLevel(id)).toBeCloseTo(0.5);
+    expect(srcGain.connect).toHaveBeenCalledWith(tap);
+    expect(tap.connect).not.toHaveBeenCalled();
+  });
+
+  it('sourceLevel creates the tap once', async () => {
+    const { id } = await startWithTappedFile();
+    mixer.sourceLevel(id);
+    mixer.sourceLevel(id);
+    expect(ctxMock.createAnalyser).toHaveBeenCalledTimes(2);
+  });
+
+  it('removeSource disconnects the tap and the level drops to 0', async () => {
+    const { id, tap } = await startWithTappedFile();
+    mixer.sourceLevel(id);
+    mixer.removeSource(id);
+    expect(tap.disconnect).toHaveBeenCalled();
+    expect(mixer.sourceLevel(id)).toBe(0);
+  });
+
+  it('sourceLevel returns 0 after stop()', async () => {
+    const { id } = await startWithTappedFile();
+    mixer.stop();
+    expect(mixer.sourceLevel(id)).toBe(0);
+  });
 });
