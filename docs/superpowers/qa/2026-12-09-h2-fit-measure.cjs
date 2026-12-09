@@ -73,6 +73,8 @@ const report = (ok, size, check, value) => { if (!ok) failed++; console.log(`${o
       const overflow = all.filter((e) => e.getBoundingClientRect().right > vw + 1).map((e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 24));
       // Text past a box that already clips it (truncate) is not visible overflow.
       const clipped = (d, sec, sr) => { for (let a = d.parentElement; a && a !== sec; a = a.parentElement) { if (getComputedStyle(a).overflowX !== 'visible' && a.getBoundingClientRect().right <= sr.right + 1) return true; } return false; };
+      // Text wider than its own button/chip spills onto its neighbour without leaving the panel.
+      const spill = all.filter((e) => (e.tagName === 'BUTTON' || e.tagName === 'LABEL' || e.getAttribute('role') === 'status') && getComputedStyle(e).overflowX === 'visible' && e.scrollWidth > e.clientWidth + 1).map((e) => (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 24));
       const rackPoke = [];
       for (const sec of document.querySelectorAll('section[aria-label]')) {
         const sr = sec.getBoundingClientRect(); if (!sr.width) continue;
@@ -94,11 +96,11 @@ const report = (ok, size, check, value) => { if (!ok) failed++; console.log(`${o
       const colStill = prog ? prog.scrollHeight <= prog.clientHeight + 1 : true;
       const seg = [...document.querySelectorAll('[aria-label="Now playing visibility"] button')].filter(visible).map((e) => Math.round(e.getBoundingClientRect().width));
       const bar = [...document.querySelectorAll('*')].find((e) => getComputedStyle(e).position === 'sticky' && getComputedStyle(e).bottom === '0px');
-      return { overflow, rackPoke, rows, nameW, cardInfo, colStill, seg, barH: bar ? Math.round(bar.getBoundingClientRect().height) : 0, boxFlat: box ? box.scrollHeight <= box.clientHeight + 1 : true };
+      return { overflow, rackPoke, spill, rows, nameW, cardInfo, colStill, seg, barH: bar ? Math.round(bar.getBoundingClientRect().height) : 0, boxFlat: box ? box.scrollHeight <= box.clientHeight + 1 : true };
     });
 
     for (const c of checks) {
-      if (c === 'overflow') report(m.overflow.length === 0 && m.rackPoke.length === 0, size, c, JSON.stringify({ page: m.overflow.slice(0, 3), rack: m.rackPoke.slice(0, 3) }));
+      if (c === 'overflow') report(m.overflow.length === 0 && m.rackPoke.length === 0 && m.spill.length === 0, size, c, JSON.stringify({ page: m.overflow.slice(0, 3), rack: m.rackPoke.slice(0, 3), spill: m.spill.slice(0, 3) }));
       if (c === 'rows7' && live) report(m.rows >= 7, size, c, `${m.rows} rows`);
       if (c === 'rows6' && live) report(m.rows >= 6, size, c, `${m.rows} rows`);
       if (c === 'card') {

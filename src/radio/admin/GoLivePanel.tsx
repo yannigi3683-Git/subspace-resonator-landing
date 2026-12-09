@@ -911,6 +911,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   }
 
   function handleShuffle() {
+    setSelectedId(null);
     withFadeAborted(() => deckRef.current.shuffle(!!currentIdRef.current));
   }
 
@@ -1130,8 +1131,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     if (crossfadingRef.current) return;
     if (!deckRef.current.cueNext(id)) return;
     setQueue([...deckRef.current.state.queue]);
+    setSelectedId(null);
     requestAnimationFrame(() => {
-      document.querySelector<HTMLButtonElement>(`[data-track-row="${id}"]`)?.focus();
+      document.querySelector<HTMLButtonElement>(`[data-track-name="${id}"]`)?.focus();
     });
   }
 
@@ -1269,7 +1271,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       )}
 
       {isLive && (
-        <p className="hidden [@media(pointer:coarse)]:block [@media(max-height:500px)]:hidden font-mono text-[12px] leading-relaxed text-[#FFC877]">
+        <p className="hidden [@media(pointer:coarse)_and_(min-height:501px)]:block font-mono text-[12px] leading-relaxed text-[#FFC877]">
           Keep this tab open and the screen on while broadcasting.
         </p>
       )}
@@ -1577,7 +1579,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       role="status"
                       data-testid="fade-lock"
                       title="Shuffle, remove, reorder, NEXT and CLEAR PLAYED come back when the fade ends"
-                      className="inline-flex items-center min-h-[28px] px-2 border border-[#FF9F1C] rounded-[5px] bg-[rgba(255,159,28,.13)] text-[#FFC877] font-mono text-[10px] tracking-[0.06em] whitespace-nowrap"
+                      className="inline-flex items-center max-md:col-span-3 max-md:justify-center min-h-[28px] [@media(pointer:coarse)]:min-h-[44px] px-2 border border-[#FF9F1C] rounded-[5px] bg-[rgba(255,159,28,.13)] text-[#FFC877] font-mono text-[10px] tracking-[0.06em] whitespace-nowrap"
                     >
                       CROSSFADING · EDITS LOCKED
                     </span>
@@ -1591,7 +1593,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                         onClick={handleClearPlayed}
                         disabled={playedCount === 0}
                         title={playedCount ? `Remove the ${playedCount} tracks above the one playing` : 'No played tracks to remove'}
-                        className={TOOL}
+                        className={`${TOOL} max-md:whitespace-normal`}
                       >
                         CLEAR PLAYED{playedCount > 0 && ` (${playedCount})`}
                       </button>
@@ -1632,7 +1634,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                             const canCue = !fading && i > Math.max(curIdx, 0) + 1;
                             const len = durations[t.id] ? formatSetClock(durations[t.id]) : '--:--';
                             const selected = selectedId === t.id;
-                            const onAir = isCurrent && isLive;
+                            const onAir = isCurrent && (isLive || status === 'error');
                             return (
                               <li
                                 key={t.id}
@@ -1726,7 +1728,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   <div data-testid="row-actions" className="basis-full [@media(pointer:fine)]:hidden flex flex-col gap-2 pl-1 pb-2">
                                     <div className="flex flex-wrap gap-2">
                                       {!onAir && (
-                                        <button type="button" onClick={() => handleJumpTo(t.id)} aria-label={`Play ${t.name} now`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NOW</button>
+                                        <button type="button" onClick={() => { setSelectedId(null); handleJumpTo(t.id); }} aria-label={`Play ${t.name} now`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NOW</button>
                                       )}
                                       {canCue && (
                                         <button type="button" onClick={() => handleCueNext(t.id)} aria-label={`Cue ${t.name} to play next`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NEXT</button>
@@ -2084,7 +2086,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 data-testid="end-btn"
                 className={`${PRIM} ${PRIM_END} min-w-0 max-md:px-2 max-md:max-w-[160px] max-md:ml-auto`}
               >
-                <Square className="w-[18px] h-[18px] fill-current" aria-hidden="true" />
+                <Square className="w-[18px] h-[18px] fill-current max-md:hidden" aria-hidden="true" />
                 {status === 'ending' ? 'ENDING...' : <>END<span className="max-md:hidden"> BROADCAST</span></>}
               </button>
             )}

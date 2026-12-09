@@ -1503,6 +1503,44 @@ describe('GoLivePanel host console H2 deck features', () => {
     expect(el.pause).toHaveBeenCalled();
   });
 
+  it('the on-air row keeps its guard after the connection is lost (the deck plays on)', async () => {
+    await goLiveWithFiles(['alpha', 'beta']);
+    mockPublisherConnect.mockImplementation(async () => {}); // reconnect attempts never succeed
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 8; i++) {
+        await act(async () => {
+          publisherCallbacksRef.current?.onDispatch({ type: 'ERROR' });
+          await vi.advanceTimersByTimeAsync(31_000);
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByTestId('go-live-btn')).toBeInTheDocument(); // status 'error', the lost state
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('alpha'));
+    const line = await waitFor(() => within(rowFor('alpha')).getByTestId('row-actions'));
+    expect(within(line).queryByRole('button', { name: 'Remove alpha from the set' })).not.toBeInTheDocument();
+    expect(within(line).queryByRole('button', { name: 'Play alpha now' })).not.toBeInTheDocument();
+  });
+
+  it('PLAY NEXT closes the action line and leaves focus on the cued name', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('delta'));
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Cue delta to play next' })));
+    await waitFor(() => expect(screen.queryByTestId('row-actions')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-track-name')).toBeTruthy());
+    expect(document.activeElement?.querySelector('[title]')?.textContent).toBe('delta');
+  });
+
+  it('SHUFFLE closes an open action line', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('delta'));
+    await waitFor(() => screen.getByTestId('row-actions'));
+    fireEvent.click(screen.getByText('SHUFFLE'));
+    await waitFor(() => expect(screen.queryByTestId('row-actions')).not.toBeInTheDocument());
+  });
+
   it('PLAY NEXT in the action line cues without touching audio', async () => {
     await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
     const el = lastAudio();

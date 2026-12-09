@@ -140,6 +140,10 @@ on f22e167.
   pair wraps together, DOWNLOAD CHAT LOG reads CHAT LOG, END is capped at 160 px with a divider
   before it, touch rows show their number, and the SET line wraps so the end time shows. The
   warning no longer says "Phone:" (tablets see it) and is hidden on sideways phones.
+  Final review fixes: the phone toolbar's CROSSFADING chip spans the row and CLEAR PLAYED (N) wraps
+  (both spilled into the next button mid-show; the script now checks text wider than its own
+  button); the on-air guard also holds in the lost state, where the deck keeps playing; PLAY NOW,
+  PLAY NEXT and SHUFFLE close the action line, and PLAY NEXT leaves focus on the cued name.
   Not done, for the owner to judge on the preview: narrow track names at 1280 next to the info
   card and drop box (the approved three-column look), CHANNELS greyed out under AUTO-PILOT
   (behaviour, not layout), the two-row header at 1024.
