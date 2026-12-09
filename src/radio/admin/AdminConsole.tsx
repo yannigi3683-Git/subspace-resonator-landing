@@ -94,7 +94,7 @@ export default function AdminConsole({ supabase, authToken }: Props) {
       <header className="shrink-0 flex flex-wrap lg:grid lg:[grid-template-columns:minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 lg:gap-x-4">
         <div className="min-w-0 w-full lg:w-auto">
           <h1 className="font-display text-[19px] font-bold tracking-[0.04em] leading-tight">HOST CONSOLE</h1>
-          <p className="max-md:hidden font-mono text-[11px] tracking-[0.3em] text-[#C2BDB1]">// SUBSPACE RADIO LIVE</p>
+          <p className="max-md:hidden [@media(max-height:820px)]:hidden font-mono text-[11px] tracking-[0.3em] text-[#C2BDB1]">// SUBSPACE RADIO LIVE</p>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">

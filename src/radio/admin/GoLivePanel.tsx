@@ -1414,7 +1414,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       style={{ background: 'radial-gradient(circle at 35% 35%,#F1D9A0,#8A6A34)', boxShadow: '0 0 0 1px #2A1C0E' }}
                     />
                   ))}
-                  {isLive && !deckFocus && <span className={LABEL}>WHAT&apos;S GOING OUT</span>}
+                  {isLive && !deckFocus && <span className={`${LABEL} [@media(max-height:820px)]:hidden`}>WHAT&apos;S GOING OUT</span>}
                   <div
                     className="relative shrink-0 min-h-[34px] border-2 border-[#9A9DA5] rounded-md overflow-hidden px-[18px] pt-1.5 flex flex-col gap-0.5"
                     style={{ background: '#050403', boxShadow: 'inset 0 0 40px rgba(244,226,184,.10),inset 0 0 0 1px rgba(244,226,184,.15)' }}
@@ -1441,12 +1441,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                     {isLive && currentTrackName && position.dur > 0 && (
                       <>
                         {!deckFocus && (<>
-                        <div aria-hidden="true" className="shrink-0 h-3 flex justify-between font-mono text-[10px] text-[#F4E2B8] opacity-75">
+                        <div aria-hidden="true" className="shrink-0 h-3 flex justify-between [@media(max-height:820px)]:hidden font-mono text-[10px] text-[#F4E2B8] opacity-75">
                           {Array.from({ length: 10 }, (_, i) => (
                             <span key={i}>{formatClock((position.dur * i) / 9)}</span>
                           ))}
                         </div>
-                        <div aria-hidden="true" className="shrink-0 h-2 flex justify-between items-start opacity-55">
+                        <div aria-hidden="true" className="shrink-0 h-2 flex justify-between items-start opacity-55 [@media(max-height:820px)]:hidden">
                           {Array.from({ length: 37 }, (_, i) => (
                             <span key={i} className={`w-px bg-[#F4E2B8] ${i % 4 === 0 ? 'h-2' : 'h-1'}`} />
                           ))}
@@ -1502,7 +1502,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           <span className="font-mono text-[11px]">30</span>
                         </TransportBtn>
                       </div>
-                      <span className={LABEL}>SHOW TO LISTENERS</span>
+                      <span className={`${LABEL} [@media(max-height:820px)]:hidden`}>SHOW TO LISTENERS</span>
                       <div className={SEGS} role="group" aria-label="Now playing visibility">
                         {([['OFF', 'off'], ['ALWAYS', 'always'], ['PEEK', 'peek']] as const).map(([label, val]) => (
                           <button key={val} type="button" onClick={() => handleNpMode(val)} aria-pressed={npMode === val} className={segBtn(npMode === val)}>
@@ -1510,11 +1510,11 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           </button>
                         ))}
                       </div>
-                      <span className={HINT}>
+                      <span className={`${HINT} [@media(max-height:820px)]:hidden`}>
                         {npMode === 'peek' ? 'Pops in 30s each minute + on track change.' : npMode === 'off' ? 'Hidden from listeners.' : 'Always visible to listeners.'}
                       </span>
                       {nextTrack && (
-                        <span className="ml-auto min-w-0 font-mono text-[12px] text-[#C2BDB1] truncate">
+                        <span className="ml-auto grow basis-0 min-w-[6rem] font-mono text-[12px] text-[#C2BDB1] truncate">
                           NEXT <span className="text-[#F5F1E8]">{nextTrack.name}</span>
                         </span>
                       )}
@@ -1707,14 +1707,14 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       <div className={`hidden md:flex ${deckFocus ? 'lg:hidden' : 'lg:hidden xl:flex'} flex-col gap-2.5 w-[200px] xl:w-[260px] shrink-0 min-h-0`}>
                         {metaTrack && (
                           <section aria-label="Track info" className="shrink min-h-0 overflow-hidden flex flex-col gap-2 p-2.5 bg-[#141518] border border-[#8E8574] rounded-md">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="shrink-0 flex items-center justify-between gap-2">
                               <span className="font-mono text-[10px] tracking-[0.16em] font-bold text-[#F4E2B8]">{metaHead}</span>
                               <span className="font-mono text-[10px] text-[#C2BDB1] tabular-nums">
                                 {durations[metaTrack.id] ? formatSetClock(durations[metaTrack.id]) : '--:--'}
                               </span>
                             </div>
                             <div
-                              className="shrink min-h-0 self-center w-full max-w-[240px] aspect-square rounded border border-[#8E8574] overflow-hidden flex items-center justify-center"
+                              className="shrink min-h-0 self-center w-full max-w-[240px] aspect-square [@media(max-height:820px)]:hidden rounded border border-[#8E8574] overflow-hidden flex items-center justify-center"
                               style={{ background: 'radial-gradient(circle,#3A1A5C,#140B26 55%,#05040A)', boxShadow: '0 6px 18px rgba(0,0,0,.45)' }}
                             >
                               {metaArt ? (
@@ -1728,7 +1728,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                 />
                               )}
                             </div>
-                            <dl data-testid="now-tags" className="min-w-0 m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 items-baseline">
+                            <dl data-testid="now-tags" className="shrink-0 min-w-0 m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 items-baseline">
                               <dt className={META_DT}>TITLE</dt>
                               <dd className="m-0 font-sans text-[13px] font-semibold text-[#F5F1E8] truncate" title={metaTrack.name}>{metaTrack.name}</dd>
                               {metaTags.artist && (<><dt className={META_DT}>ARTIST</dt><dd className={META_DD}>{metaTags.artist}</dd></>)}
@@ -1741,13 +1741,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                         )}
                         <div
                           className={[
-                            'flex-1 min-h-[150px] flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-md border-2 text-center transition-colors',
+                            'flex-1 min-h-[88px] flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-md border-2 text-center transition-colors',
                             dropActive ? 'border-solid border-[#F4E2B8] bg-[rgba(244,226,184,.08)] text-[#F4E2B8]' : 'border-dashed border-[rgba(194,189,177,.45)] bg-black/[0.12] text-[#C2BDB1]',
                             addLocked ? 'opacity-45' : '',
                           ].join(' ')}
                           title="Drop audio files or a folder here, or use FILES / FOLDER. Added to the end of the set. Files stay on this device."
                         >
-                          <Upload className="w-5 h-5" aria-hidden="true" strokeWidth={1.8} />
+                          <Upload className="w-5 h-5 [@media(max-height:820px)]:hidden" aria-hidden="true" strokeWidth={1.8} />
                           <span className="font-mono text-[11px] tracking-[0.1em] font-bold">
                             {isLive ? 'DROP AUDIO HERE' : 'DROP AUDIO FILES OR A FOLDER HERE'}
                           </span>
@@ -1914,7 +1914,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             ) : isLive ? (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-baseline justify-between gap-x-2.5 flex-wrap">
-                  <span className="font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">OUTPUT LEVEL</span>
+                  <span className="max-md:hidden [@media(max-height:820px)]:hidden font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">OUTPUT LEVEL</span>
                 </div>
                 <LevelMeter getAnalysis={() => mixerRef.current?.analysis ?? null} />
                 <div className="flex items-center flex-wrap gap-x-[18px] gap-y-1 font-mono text-[12px] text-[#C2BDB1]">
