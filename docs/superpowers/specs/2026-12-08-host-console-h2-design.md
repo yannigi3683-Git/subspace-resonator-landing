@@ -101,6 +101,12 @@ the info card shows that track under `SELECTED` with its own tags and art (one m
 selection, on the host only, nothing sent to listeners). Clicking the name again returns the card
 to the track on air.
 
+**D9. SHUFFLE mid-set mixes only what comes after the track on air (owner, preview test
+2026-12-09).** The old shuffle mixed the whole list and could park the playing track last, so
+the set would end after that one song. Now the playing track and the played ones stay where they
+are and only the upcoming tracks are mixed (`LocalDeck.shuffle(started)`). Before anything has
+played, SHUFFLE still mixes the whole list and the set starts from the top.
+
 ## Accessibility
 
 Text >= 10px; touch targets >= 44px (the console already uses `min-h-[44px]`). The crossfade

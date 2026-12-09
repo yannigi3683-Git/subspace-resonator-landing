@@ -908,7 +908,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   }
 
   function handleShuffle() {
-    withFadeAborted(() => deckRef.current.shuffle());
+    withFadeAborted(() => deckRef.current.shuffle(!!currentIdRef.current));
   }
 
   function handleClearAll() {

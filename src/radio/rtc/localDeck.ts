@@ -64,15 +64,16 @@ export class LocalDeck {
     this.repeat = v;
   }
 
-  shuffle(): void {
-    if (this.queue.length < 2) return;
-    const currentId = this.queue[this.currentIndex]?.id;
-    for (let i = this.queue.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+  /** Mid-set, only the tracks after the current one move: the playing track and the ones
+   *  already played stay put, so a shuffle can never park the current track last and end
+   *  the set after one song. Before anything has played (`started` false), the whole list mixes. */
+  shuffle(started = true): void {
+    const from = started ? this.currentIndex + 1 : 0;
+    for (let i = this.queue.length - 1; i > from; i--) {
+      const j = from + Math.floor(Math.random() * (i - from + 1));
       [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]];
     }
-    const idx = this.queue.findIndex((t) => t.id === currentId);
-    this.currentIndex = idx === -1 ? 0 : idx;
+    if (!started) this.currentIndex = 0;
   }
 
   advance(): boolean {
