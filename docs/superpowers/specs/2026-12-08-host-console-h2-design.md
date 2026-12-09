@@ -34,7 +34,9 @@ Phase 2 decisions:
 - **The track info card hides between 1024 and 1279 px wide** (three columns leave the list too
   narrow, measured 8 px for a title at 1024), and comes back in deck focus.
 - **Phones:** deck first, then input, faders, tuning; the status lamp is hidden below 768 px
-  (the header badge says the same) so the sticky GO LIVE bar stays short.
+  (the header badge says the same) so the sticky GO LIVE bar stays short. Superseded in part by
+  D10 (2026-12-09): while live, play / skip / file volume ride in the bar and the fader bay is
+  hidden on phones.
 
 Out of scope (owner, 2026-12-08): the dBFS RMS/PEAK readouts and OVER 0 warning drawn in the
 mock. Production keeps its current level bars; dBFS metering is a later feature that needs a
@@ -89,6 +91,8 @@ as in the H2 mock.
 
 **D7. NEXT column.** Rows that cannot be cued (the current one, the one already next, played
 rows, and every row during a fade) show a dimmed `NEXT` placeholder, so the column reads as one.
+Amended by D10 (2026-12-09): on touch screens there is no row NEXT at all; PLAY NEXT lives in the
+action line a tapped name opens.
 
 **D6. Track info shows the embedded tags.** The existing art parse also returns artist, album
 and year (`music-metadata` `common`). Missing tags render nothing; there are no placeholders.
@@ -96,7 +100,7 @@ and year (`music-metadata` `common`). Missing tags render nothing; there are no 
 **D8. The row number plays; the name only selects (owner, preview test 2026-12-09).** Clicking a
 name used to jump to that track, which cut the song on air when the host only wanted to read a
 row's details. Now the `#` cell is the play button (number, turning into a play triangle on mouse
-hover; always a 44px triangle on touch) and the name toggles a selection: a light-blue ring, and
+hover; on touch, see D10: no row play button, PLAY NOW is in the action line) and the name toggles a selection: a light-blue ring, and
 the info card shows that track under `SELECTED` with its own tags and art (one metadata parse per
 selection, on the host only, nothing sent to listeners). Clicking the name again returns the card
 to the track on air.
@@ -106,6 +110,57 @@ to the track on air.
 the set would end after that one song. Now the playing track and the played ones stay where they
 are and only the upcoming tracks are mixed (`LocalDeck.shuffle(started)`). Before anything has
 played, SHUFFLE still mixes the whole list and the set starts from the top.
+
+**D10. Fit every screen (owner "yes to all", 2026-12-09).** Plan
+`plans/2026-12-09-host-console-h2-fit-all-screens.md`, red-teamed from three angles before any
+code. Checked by `qa/2026-12-09-h2-fit-measure.cjs` (playwright-core, run outside the repo), whose
+every threshold failed on the starting commit 42b07a1 (24 failures on air, 10 off air) and passes
+on f22e167.
+- Header grid from 1024 px (was 760): at 768 on air MODERATION ran off the edge.
+- Under 820 px tall the dial ruler and ticks, WHAT'S GOING OUT, SHOW TO LISTENERS, the peek hint,
+  the tagline, OUTPUT LEVEL, the cover art and the drop-zone icon fold away; the info card's header
+  and details never shrink, only the art.
+- EXPAND columns are at least 340 px.
+- Below 768 px a row is the name on up to two lines plus `~air time · length`; the column header,
+  AIRS AT and LENGTH cells are hidden. A mouse window that narrow keeps the row buttons.
+- **On touch, rows have no play, NEXT or remove buttons** (a thumb scrolling the list must never cut
+  or silence the show). Tapping a name opens an action line: PLAY NOW, PLAY NEXT (only when it can
+  be cued), REMOVE, plus the track's tags. The track on air offers neither PLAY NOW (a hard cut)
+  nor REMOVE (instant silence).
+- Phones are one page scroll. While live the bottom bar carries play/pause, skip and FILE volume
+  -/+ (10 % steps through the same fader path, so a fade is still re-targeted) beside END; INPUT
+  -/+ sits in the input channel. Steps, not a slider: on Android a tap on a slider's track jumps the
+  value. The fader bay is hidden on phones only while live, so levels are set before GO LIVE.
+- The phone warning is chosen by CSS (`pointer:coarse`), not `maxTouchPoints`, which is also true
+  on touch laptops.
+- The 1024-1279 touch-tablet layout is unchanged (owner: tablets not a target).
+- After the design-critic pass: input and file channels never shrink (ENABLE AUDIO ACCESS was cut
+  off at 1280x610, as before this work); the AUTO-PILOT and buffer explanations fold under 700 px
+  tall (SAVE AS MY DEFAULT was cut off); on phones the deck toolbar is an even 3x2 grid, the +/-30
+  pair wraps together, DOWNLOAD CHAT LOG reads CHAT LOG, END is capped at 160 px with a divider
+  before it, touch rows show their number, and the SET line wraps so the end time shows. The
+  warning no longer says "Phone:" (tablets see it) and is hidden on sideways phones.
+  Not done, for the owner to judge on the preview: narrow track names at 1280 next to the info
+  card and drop box (the approved three-column look), CHANNELS greyed out under AUTO-PILOT
+  (behaviour, not layout), the two-row header at 1024.
+
+| Measured (on air unless noted) | Before (42b07a1) | After (f22e167) |
+|---|---|---|
+| 768x1024 touch, header | MODERATION off screen | fits |
+| 1366x657, rows fully visible | 5 | 7 |
+| 1280x610, rows fully visible | 4 | 6 |
+| 1366x657 / 1280x610, info card | 30 / 22 px, no TITLE | 155 / 113 px, TITLE + tags |
+| EXPAND 1366, columns and name box | 4 x 97 px | 3 x 204 px |
+| 683x657 mouse, hover NEXT | covers the name | clear |
+| Phone 360 / 412, name box | 68 / 120 px | 288 / 340 px |
+| Phone, PAUSE / skip / FILE - / END at scroll 0 and at track 40 of 50 | only END | all four |
+| Phone bottom bar | 135-157 px | 94 px |
+| OFF / ALWAYS / PEEK on touch | 32 / 51 / 37 px wide | 47 / 47 / 46 px |
+
+Not measured by the harness (no track plays there): the scrub bar, which shows on a real show and
+costs about one row on short laptops, and the bar height with `(adapting)` and a loss % showing.
+Both go into the owner's real-phone test before merge, along with a stray tap on the scrub bar
+while scrolling (it seeks on release; pre-existing).
 
 ## Accessibility
 

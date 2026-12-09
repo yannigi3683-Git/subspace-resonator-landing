@@ -1254,7 +1254,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const chatNode = (
     <div className="flex items-center gap-2.5 flex-wrap">
       <button type="button" onClick={handleDownloadChatLog} data-testid="download-chat-btn" className={BTN}>
-        DOWNLOAD CHAT LOG
+        <span className="max-md:hidden">DOWNLOAD&nbsp;</span>CHAT LOG
       </button>
       {chatLogMsg && <span role="status" className="font-mono text-[11px] text-[#4ADE80]">{chatLogMsg}</span>}
     </div>
@@ -1269,8 +1269,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       )}
 
       {isLive && (
-        <p className="hidden [@media(pointer:coarse)]:block font-mono text-[12px] leading-relaxed text-[#FFC877]">
-          Phone: keep this tab open and the screen on.
+        <p className="hidden [@media(pointer:coarse)]:block [@media(max-height:500px)]:hidden font-mono text-[12px] leading-relaxed text-[#FFC877]">
+          Keep this tab open and the screen on while broadcasting.
         </p>
       )}
 
@@ -1297,7 +1297,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
           >
             {/* LEFT: input channel, file channel, fader bay */}
             <div className={`${deckFocus ? 'hidden' : 'flex'} order-2 lg:order-none flex-col gap-2.5 min-h-0 min-w-0`}>
-              <Rack label="Channel 1" strip="#B08D57" tag="CH 1" title="AUDIO INPUT">
+              <Rack label="Channel 1" strip="#B08D57" tag="CH 1" title="AUDIO INPUT" className="shrink-0">
                 <p className={HINT}>Microphone, or a virtual device from Traktor / Rekordbox.</p>
                 {!audioReady ? (
                   <button
@@ -1352,7 +1352,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 )}
               </Rack>
 
-              <Rack label="Channel 2" strip="#C9A66B" tag="CH 2" title="FILE DECK">
+              <Rack label="Channel 2" strip="#C9A66B" tag="CH 2" title="FILE DECK" className="shrink-0">
                 {queue.length > 0 ? (
                   <label className="flex items-center gap-2.5 min-h-[30px] font-mono text-[11px] tracking-[0.1em] text-[#F5F1E8] whitespace-nowrap cursor-pointer">
                     <input
@@ -1496,6 +1496,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   {isLive && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                       <div className="flex items-center gap-1.5 flex-nowrap max-md:flex-wrap" role="group" aria-label="Playback controls">
+                        <span className="flex items-center gap-1.5">
                         <TransportBtn onClick={handleDeckPrev} label="Previous track" disabled={queue.length === 0}>
                           <SkipBack className="w-[15px] h-[15px]" aria-hidden="true" />
                         </TransportBtn>
@@ -1505,7 +1506,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                         <TransportBtn onClick={handleDeckNext} label="Next track" disabled={queue.length === 0}>
                           <SkipForward className="w-[15px] h-[15px]" aria-hidden="true" />
                         </TransportBtn>
-                        <span aria-hidden="true" className="w-2" />
+                        </span>
+                        <span aria-hidden="true" className="w-2 max-md:hidden" />
+                        <span className="flex items-center gap-1.5">
                         <TransportBtn onClick={() => handleSeek(-30)} label="Back 30 seconds" disabled={queue.length === 0}>
                           <Rewind className="w-4 h-4" aria-hidden="true" />
                           <span className="font-mono text-[11px]">30</span>
@@ -1514,6 +1517,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           <FastForward className="w-4 h-4" aria-hidden="true" />
                           <span className="font-mono text-[11px]">30</span>
                         </TransportBtn>
+                        </span>
                       </div>
                       <span className={`${LABEL} [@media(max-height:820px)]:hidden`}>SHOW TO LISTENERS</span>
                       <div className={SEGS} role="group" aria-label="Now playing visibility">
@@ -1556,7 +1560,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       {deckFocus ? 'COLLAPSE' : 'EXPAND'}
                     </button>
                   )}
-                  <span className="ml-auto flex flex-wrap justify-end gap-1.5">
+                  <span className="ml-auto flex flex-wrap justify-end gap-1.5 max-md:w-full max-md:grid max-md:grid-cols-3 max-md:gap-2">
                   {queue.length > 0 && (
                     <button
                       type="button"
@@ -1670,6 +1674,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                     </>
                                   )}
                                 </button>
+                                <span aria-hidden="true" className="hidden [@media(pointer:coarse)]:block w-6 shrink-0 text-center font-mono text-[10px] text-[#C2BDB1] tabular-nums">{String(i + 1).padStart(2, '0')}</span>
                                 <button
                                   type="button"
                                   onClick={() => setSelectedId((s) => (s === t.id ? null : t.id))}
@@ -1786,7 +1791,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           ].join(' ')}
                           title="Drop audio files or a folder here, or use FILES / FOLDER. Added to the end of the set. Files stay on this device."
                         >
-                          <Upload className="w-5 h-5 [@media(max-height:820px)]:hidden" aria-hidden="true" strokeWidth={1.8} />
+                          <Upload className="shrink-0 w-5 h-5 [@media(max-height:820px)]:hidden" aria-hidden="true" strokeWidth={1.8} />
                           <span className="font-mono text-[11px] tracking-[0.1em] font-bold">
                             {isLive ? 'DROP AUDIO HERE' : 'DROP AUDIO FILES OR A FOLDER HERE'}
                           </span>
@@ -1822,8 +1827,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                     <p className="md:hidden font-sans text-[11px] text-[#C2BDB1]">Plays from your device. Nothing is uploaded.</p>
                   )}
                   {setLine && (
-                    <p data-testid="set-line" className="shrink-0 m-0 flex items-center gap-2 px-2 py-1.5 bg-[#141518] border border-[#8E8574] rounded font-mono text-[11px] tracking-[0.08em] text-[#F5F1E8] tabular-nums truncate">
-                      <span className="shrink-0 text-[#A8D8EA]">SET</span><span className="min-w-0 truncate">{setLine}</span>
+                    <p data-testid="set-line" className="shrink-0 m-0 flex items-center gap-2 px-2 py-1.5 bg-[#141518] border border-[#8E8574] rounded font-mono text-[11px] tracking-[0.08em] text-[#F5F1E8] tabular-nums truncate max-md:items-start">
+                      <span className="shrink-0 text-[#A8D8EA]">SET</span><span className="min-w-0 truncate max-md:whitespace-normal">{setLine}</span>
                     </p>
                   )}
                 </div>
@@ -1851,7 +1856,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 </span>
               </label>
               {autoPilot && (
-                <p className={HINT}>
+                <p className={`${HINT} [@media(max-height:700px)]:hidden`}>
                   Continuously tunes the bitrate to your connection while you broadcast, in real time.
                   No need to stop and restart. You see it move in the readout below when live.
                 </p>
@@ -1895,7 +1900,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   className="w-full h-6 accent-[#EDE5CF] [@media(pointer:coarse)]:h-11"
                   aria-label="Listener buffer seconds"
                 />
-                <span className={HINT}>
+                <span className={`${HINT} [@media(max-height:700px)]:hidden`}>
                   Higher = fewer cuts but more delay (and occasional speed-up "warp" on bursts).
                   Lower = tighter timing but more risk of cuts. Tune to taste.
                 </span>
@@ -2054,6 +2059,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                     <Plus className="w-4 h-4" aria-hidden="true" />
                   </TransportBtn>
                 </div>
+                <span aria-hidden="true" className="w-px self-stretch ml-1.5 bg-[#8E8574]" />
               </div>
             )}
             {confirmEnd ? (
@@ -2076,7 +2082,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 onClick={() => setConfirmEnd(true)}
                 disabled={isBusy}
                 data-testid="end-btn"
-                className={`${PRIM} ${PRIM_END} min-w-0 max-md:px-2`}
+                className={`${PRIM} ${PRIM_END} min-w-0 max-md:px-2 max-md:max-w-[160px] max-md:ml-auto`}
               >
                 <Square className="w-[18px] h-[18px] fill-current" aria-hidden="true" />
                 {status === 'ending' ? 'ENDING...' : <>END<span className="max-md:hidden"> BROADCAST</span></>}
