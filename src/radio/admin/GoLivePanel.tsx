@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2 } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
@@ -132,6 +132,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // Mirrors crossfadingRef for rendering: while a fade runs, edits that would cancel it are locked.
   const [fading, setFading] = useState(false);
   const [currentTags, setCurrentTags] = useState<TrackTags>({});
+  // A row picked to read its details. Selecting never touches playback; the row's number plays.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selMeta, setSelMeta] = useState<{ id: string; tags: TrackTags; art: string | null } | null>(null);
   const [dropActive, setDropActive] = useState(false);
   // Re-renders the estimated times while the deck is idle (position updates drive it when live).
   const [, setClockTick] = useState(0);
@@ -1200,10 +1203,26 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     : status === 'error' ? 'CONNECTION LOST' : orphanedLive ? 'STILL MARKED LIVE' : '';
   const statusTone = status === 'error' ? 'text-[#FF8A84]' : isBusy ? 'text-[#FF9F1C]' : orphanedLive ? 'text-[#FFC877]' : 'text-[#C2BDB1]';
 
-  // The track the info panel describes: the one on air, else the one that would play first.
-  const metaTrack = curIdx >= 0 ? queue[curIdx] : queue[0];
+  // The track the info panel describes: the selected row, else the one on air, else the one that would play first.
+  const selTrack = selectedId ? queue.find((t) => t.id === selectedId) : undefined;
+  const metaTrack = selTrack ?? (curIdx >= 0 ? queue[curIdx] : queue[0]);
   const metaIsCurrent = !!metaTrack && metaTrack.id === currentTrackId;
-  const metaHead = isLive ? (curIdx >= 0 ? 'ON AIR' : 'UP FIRST') : status === 'error' ? 'LAST PLAYED' : status === 'ending' ? 'ENDING' : 'UP FIRST';
+  const metaHead = selTrack && !metaIsCurrent ? 'SELECTED'
+    : isLive ? (curIdx >= 0 ? 'ON AIR' : 'UP FIRST') : status === 'error' ? 'LAST PLAYED' : status === 'ending' ? 'ENDING' : 'UP FIRST';
+  const metaTags: TrackTags = metaIsCurrent ? currentTags : selMeta && selMeta.id === metaTrack?.id ? selMeta.tags : {};
+  const metaArt = metaIsCurrent ? currentArtUrl : selMeta && selMeta.id === metaTrack?.id ? selMeta.art : null;
+  const selFile = selTrack && !metaIsCurrent ? selTrack.file : null;
+  useEffect(() => {
+    if (!selFile || !selectedId) { setSelMeta(null); return; }
+    let cancelled = false;
+    let url: string | null = null;
+    extractTrackMeta(selFile).then(({ art, tags }) => {
+      url = art?.objectUrl ?? null;
+      if (cancelled) { if (url) URL.revokeObjectURL(url); return; }
+      setSelMeta({ id: selectedId, tags, art: url });
+    }).catch(() => {});
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+  }, [selFile, selectedId]);
   const nextTrack = deckRef.current.next;
 
   const fileInput = (label: string, folder: boolean, className: string) => (
@@ -1581,7 +1600,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       <div className="flex-1 min-w-0 min-h-0 overflow-y-auto max-h-[60vh] lg:max-h-none [scrollbar-gutter:stable]">
                         <div aria-hidden="true" className={`sticky top-0 z-[1] ${deckFocus ? 'lg:hidden' : ''} flex items-center gap-1.5 h-5 pl-1 pr-0.5 bg-[#2A2723] border-b border-[#8E8574] font-mono text-[10px] tracking-[0.04em] text-[#C2BDB1] whitespace-nowrap`}>
                           <span className="w-2.5 shrink-0 [@media(pointer:coarse)]:hidden" />
-                          <span className="w-5 shrink-0 pl-1">#</span>
+                          <span className="w-7 shrink-0 text-center [@media(pointer:coarse)]:w-11">#</span>
                           <span className="flex-1 min-w-0 pl-1">TRACK</span>
                           <span className="w-14 shrink-0 text-right" title="Estimated start times">AIRS AT</span>
                           <span className="w-11 shrink-0 text-right">LENGTH</span>
@@ -1609,6 +1628,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                 className={[
                                   'group relative break-inside-avoid flex items-center gap-1.5 h-[30px] [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-[44px] pl-1 pr-0.5 border-b border-white/[0.06] min-w-0',
                                   isCurrent ? 'bg-[#46474C] rounded-[5px]' : '',
+                                  selectedId === t.id ? 'bg-[#A8D8EA]/[0.10] shadow-[inset_2px_0_0_#A8D8EA]' : '',
                                   dragOverIdx === i && dragSrcIdx.current !== i ? 'border-t-2 border-t-[#EDE5CF]' : '',
                                 ].join(' ')}
                               >
@@ -1618,19 +1638,34 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   onClick={() => handleJumpTo(t.id)}
                                   data-track-row={t.id}
                                   aria-current={isCurrent ? 'true' : undefined}
+                                  aria-label={`Play ${t.name}`}
+                                  title="Play this track now"
+                                  className="group/play w-7 h-[30px] shrink-0 flex items-center justify-center rounded font-mono text-[10px] text-[#C2BDB1] tabular-nums bg-transparent hover:bg-[#EDE5CF] hover:text-[#17140E] [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:h-11"
+                                >
+                                  {isCurrent && filePlaying ? (
+                                    <>
+                                      <Volume2 className="w-3 h-3 text-[#F4E2B8] [@media(hover:hover)]:group-hover/play:hidden" aria-hidden="true" />
+                                      <Play className="hidden [@media(hover:hover)]:group-hover/play:block w-3 h-3 fill-current" aria-hidden="true" />
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="group-hover/play:hidden [@media(pointer:coarse)]:hidden">{String(i + 1).padStart(2, '0')}</span>
+                                      <Play className="hidden group-hover/play:block [@media(pointer:coarse)]:block w-3 h-3 fill-current" aria-hidden="true" />
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedId((s) => (s === t.id ? null : t.id))}
+                                  data-track-name={t.id}
+                                  aria-pressed={selectedId === t.id}
+                                  title="Show details (does not play)"
                                   className={[
-                                    'flex-1 min-w-0 flex items-center gap-2 h-7 px-1 text-left font-sans text-[13px] bg-transparent',
+                                    'flex-1 min-w-0 flex items-center min-h-7 [@media(pointer:coarse)]:min-h-11 px-1 text-left font-sans text-[13px] bg-transparent rounded cursor-pointer hover:bg-white/[0.06]',
                                     isCurrent ? 'text-[#F5F1E8] font-semibold' : played ? 'text-[#C2BDB1]' : 'text-[#DCD7CC]',
                                   ].join(' ')}
                                 >
-                                  <span className="w-5 shrink-0 font-mono text-[10px] text-[#C2BDB1] tabular-nums">
-                                    {isCurrent && filePlaying ? (
-                                      <Play className="w-3 h-3 fill-current text-[#F4E2B8]" aria-hidden="true" />
-                                    ) : (
-                                      String(i + 1).padStart(2, '0')
-                                    )}
-                                  </span>
-                                  <span className="truncate" title={t.name}>{t.name}</span>
+                                  <span className={selectedId === t.id ? 'truncate max-md:whitespace-normal max-md:break-words max-md:leading-tight max-md:py-1' : 'truncate'} title={t.name}>{t.name}</span>
                                 </button>
                                 {canCue && (
                                   <button
@@ -1682,8 +1717,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                               className="shrink min-h-0 self-center w-full max-w-[240px] aspect-square rounded border border-[#8E8574] overflow-hidden flex items-center justify-center"
                               style={{ background: 'radial-gradient(circle,#3A1A5C,#140B26 55%,#05040A)', boxShadow: '0 6px 18px rgba(0,0,0,.45)' }}
                             >
-                              {metaIsCurrent && currentArtUrl ? (
-                                <img src={currentArtUrl} alt={`Cover art for ${metaTrack.name}`} className="w-full h-full object-cover" />
+                              {metaArt ? (
+                                <img src={metaArt} alt={`Cover art for ${metaTrack.name}`} className="w-full h-full object-cover" />
                               ) : (
                                 <Disc3
                                   className={`w-1/3 h-1/3 text-[#F4E2B8] ${metaIsCurrent && filePlaying ? 'animate-spin' : ''}`}
@@ -1696,9 +1731,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                             <dl data-testid="now-tags" className="min-w-0 m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 items-baseline">
                               <dt className={META_DT}>TITLE</dt>
                               <dd className="m-0 font-sans text-[13px] font-semibold text-[#F5F1E8] truncate" title={metaTrack.name}>{metaTrack.name}</dd>
-                              {metaIsCurrent && currentTags.artist && (<><dt className={META_DT}>ARTIST</dt><dd className={META_DD}>{currentTags.artist}</dd></>)}
-                              {metaIsCurrent && currentTags.album && (<><dt className={META_DT}>ALBUM</dt><dd className={META_DD}>{currentTags.album}</dd></>)}
-                              {metaIsCurrent && currentTags.year && (<><dt className={META_DT}>YEAR</dt><dd className={META_DD}>{currentTags.year}</dd></>)}
+                              {metaTags.artist && (<><dt className={META_DT}>ARTIST</dt><dd className={META_DD}>{metaTags.artist}</dd></>)}
+                              {metaTags.album && (<><dt className={META_DT}>ALBUM</dt><dd className={META_DD}>{metaTags.album}</dd></>)}
+                              {metaTags.year && (<><dt className={META_DT}>YEAR</dt><dd className={META_DD}>{metaTags.year}</dd></>)}
                               <dt className={META_DT}>FILE</dt>
                               <dd className="m-0 font-mono text-[11px] text-[#DCD7CC] truncate">{describeFile(metaTrack.file)}</dd>
                             </dl>

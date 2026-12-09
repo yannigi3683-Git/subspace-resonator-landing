@@ -93,6 +93,14 @@ rows, and every row during a fade) show a dimmed `NEXT` placeholder, so the colu
 **D6. Track info shows the embedded tags.** The existing art parse also returns artist, album
 and year (`music-metadata` `common`). Missing tags render nothing; there are no placeholders.
 
+**D8. The row number plays; the name only selects (owner, preview test 2026-12-09).** Clicking a
+name used to jump to that track, which cut the song on air when the host only wanted to read a
+row's details. Now the `#` cell is the play button (number, turning into a play triangle on mouse
+hover; always a 44px triangle on touch) and the name toggles a selection: a light-blue ring, and
+the info card shows that track under `SELECTED` with its own tags and art (one metadata parse per
+selection, on the host only, nothing sent to listeners). Clicking the name again returns the card
+to the track on air.
+
 ## Accessibility
 
 Text >= 10px; touch targets >= 44px (the console already uses `min-h-[44px]`). The crossfade

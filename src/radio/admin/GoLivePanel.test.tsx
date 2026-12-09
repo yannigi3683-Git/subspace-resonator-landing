@@ -1310,7 +1310,7 @@ describe('GoLivePanel host console H2 deck features', () => {
 
   const rowNames = () =>
     within(screen.getByLabelText('Playlist')).getAllByRole('button')
-      .filter((b) => b.hasAttribute('data-track-row'))
+      .filter((b) => b.hasAttribute('data-track-name'))
       .map((b) => b.textContent?.replace(/^\d+/, '').trim());
 
   const lastAudio = () => audioInstances[audioInstances.length - 1];
@@ -1386,6 +1386,22 @@ describe('GoLivePanel host console H2 deck features', () => {
       expect(screen.getByTestId('now-tags')).toHaveTextContent('ARTISTSubspace Resonator'));
     expect(screen.getByTestId('now-tags')).toHaveTextContent('ALBUMThe Continuum');
     expect(screen.getByTestId('now-tags')).toHaveTextContent('YEAR2026');
+  });
+
+  it('clicking a track name shows its details without playing it; the number plays it', async () => {
+    await goLiveWithFiles(['alpha', 'tagged']);
+    const el = lastAudio();
+    const src = el.src;
+    const list = within(screen.getByLabelText('Playlist'));
+    fireEvent.click(list.getByText('tagged'));
+    await waitFor(() =>
+      expect(screen.getByTestId('now-tags')).toHaveTextContent('ARTISTSubspace Resonator'));
+    expect(screen.getByText('SELECTED')).toBeInTheDocument();
+    expect(el.src).toBe(src);
+    expect(list.getByLabelText('Play alpha')).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(list.getByLabelText('Play tagged'));
+    await waitFor(() => expect(list.getByLabelText('Play tagged')).toHaveAttribute('aria-current', 'true'));
   });
 
   it('with REPEAT on, adding files waits for the fade too', async () => {
