@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2 } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2, Minus, Plus } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
@@ -87,12 +87,14 @@ const LABEL = 'font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]';
 const HINT = 'font-sans text-[12px] leading-[1.45] text-[#C2BDB1]';
 const SEGS = 'flex rounded-[5px] border border-[#9A9DA5] overflow-hidden';
 const segBtn = (on: boolean) =>
-  `flex-1 min-h-[30px] [@media(pointer:coarse)]:min-h-[44px] px-1.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap border-r border-[#9A9DA5] last:border-r-0 ${on ? 'bg-[#EDE5CF] text-[#17140E] font-bold shadow-[inset_0_-3px_0_#8F8466]' : 'bg-[#38393E] text-[#F5F1E8]'}`;
+  `flex-1 min-h-[30px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] px-1.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap border-r border-[#9A9DA5] last:border-r-0 ${on ? 'bg-[#EDE5CF] text-[#17140E] font-bold shadow-[inset_0_-3px_0_#8F8466]' : 'bg-[#38393E] text-[#F5F1E8]'}`;
 const PRIM = 'w-full min-h-[46px] flex items-center justify-center gap-2 px-4 font-display text-[16px] font-bold tracking-[0.12em] rounded-[5px] disabled:opacity-50 disabled:cursor-not-allowed';
 const PRIM_GO = 'bg-[#EDE5CF] text-[#17140E] border border-[#EDE5CF]';
 const PRIM_QUIET = 'bg-transparent text-[#EDE5CF] border border-[#9A9DA5]';
 const PRIM_END = 'bg-[rgba(217,43,37,.16)] text-[#FF8A84] border-[3px] border-[#FF8A84]';
 type LampKind = 'live' | 'busy' | 'err' | 'orphan' | 'off';
+/** One press of a phone volume button: 10% steps, clamped to the faders' 0-200% range. */
+const stepGain = (v: number, d: number) => Math.min(2, Math.max(0, Math.round((v + d) * 100) / 100));
 const LAMP: Record<LampKind, string> = {
   live: 'bg-[#D92B25] text-white shadow-[0_0_18px_rgba(217,43,37,.45)]',
   busy: 'bg-[#FF9F1C] text-[#1a1200]',
@@ -1193,7 +1195,6 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const isBusy = status === 'starting' || status === 'ending';
   // The bitrate ceiling actually in force: auto-pilot rides up to HQ, manual pins the chosen tier.
   const activeCeiling = autoPilot ? QUALITY_PRESETS.hq : QUALITY_PRESETS[quality];
-  const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
   const isLive = status === 'live';
   const deckFocus = playlistExpanded && queue.length > 0;
 
@@ -1267,10 +1268,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
         <div className="flex items-center justify-end gap-3 flex-wrap">{deepNode}{chatNode}</div>
       )}
 
-      {isLive && isTouch && (
-        <p className="font-mono text-[12px] leading-relaxed text-[#FFC877]">
-          Keep this tab open with the screen on while broadcasting from a phone. Locking the
-          screen or switching apps can pause the stream.
+      {isLive && (
+        <p className="hidden [@media(pointer:coarse)]:block font-mono text-[12px] leading-relaxed text-[#FFC877]">
+          Phone: keep this tab open and the screen on.
         </p>
       )}
 
@@ -1338,6 +1338,18 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                     {deviceConnected ? 'DISCONNECT INPUT' : 'CONNECT INPUT'}
                   </button>
                 )}
+                {isLive && audioReady && (
+                  <div role="group" aria-label="Input volume" className="md:hidden flex items-center gap-2">
+                    <span className={LABEL}>INPUT</span>
+                    <TransportBtn onClick={() => handleTrackGainChange('device', stepGain(deviceGain, -0.1))} label="Input volume down">
+                      <Minus className="w-4 h-4" aria-hidden="true" />
+                    </TransportBtn>
+                    <span className="w-11 text-center font-mono text-[12px] text-[#F5F1E8] tabular-nums">{Math.round(deviceGain * 100)}%</span>
+                    <TransportBtn onClick={() => handleTrackGainChange('device', stepGain(deviceGain, 0.1))} label="Input volume up">
+                      <Plus className="w-4 h-4" aria-hidden="true" />
+                    </TransportBtn>
+                  </div>
+                )}
               </Rack>
 
               <Rack label="Channel 2" strip="#C9A66B" tag="CH 2" title="FILE DECK">
@@ -1357,7 +1369,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
               </Rack>
 
               {(audioReady || queue.length > 0) && (
-                <Rack label="Fader bay" strip="#9A7B4F" className="flex-1 min-h-[220px] overflow-hidden">
+                <Rack label="Fader bay" strip="#9A7B4F" className={`flex-1 min-h-[220px] overflow-hidden ${isLive ? 'max-md:hidden' : ''}`}>
                   <div className="flex-1 min-h-0 flex justify-around items-stretch">
                     {audioReady && (
                       <Fader
@@ -1401,7 +1413,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             </div>
 
             {/* CENTRE: program dial + file deck */}
-            <Rack label="Program" strip="#E8D3A0" className="order-1 lg:order-none">
+            <Rack label="Program" strip="#E8D3A0" className="order-1 lg:order-none max-md:overflow-x-clip">
               <div className={`shrink-0 rounded-[10px] ${deckFocus ? 'p-1' : 'p-2.5'}`} style={{ background: WOOD }}>
                 <div
                   className={`relative flex flex-col border border-[#9A9DA5] rounded-md ${deckFocus ? 'gap-1 px-3 py-1.5' : 'gap-1.5 px-4 py-2.5'}`}
@@ -1483,7 +1495,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       left the host with no way to stop the deck short of ending the show. */}
                   {isLive && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <div className="flex items-center gap-1.5 flex-nowrap" role="group" aria-label="Playback controls">
+                      <div className="flex items-center gap-1.5 flex-nowrap max-md:flex-wrap" role="group" aria-label="Playback controls">
                         <TransportBtn onClick={handleDeckPrev} label="Previous track" disabled={queue.length === 0}>
                           <SkipBack className="w-[15px] h-[15px]" aria-hidden="true" />
                         </TransportBtn>
@@ -1598,7 +1610,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 >
                   {queue.length > 0 ? (
                     <div className="flex-1 min-h-[152px] min-w-0 flex gap-3">
-                      <div className="flex-1 min-w-0 min-h-0 overflow-y-auto max-h-[60vh] lg:max-h-none [scrollbar-gutter:stable]">
+                      <div className="flex-1 min-w-0 min-h-0 overflow-y-auto max-h-[60vh] lg:max-h-none max-md:max-h-none max-md:overflow-visible [scrollbar-gutter:stable]">
                         <div aria-hidden="true" className={`sticky top-0 z-[1] ${deckFocus ? 'lg:hidden' : ''} max-md:hidden flex items-center gap-1.5 h-5 pl-1 pr-0.5 bg-[#2A2723] border-b border-[#8E8574] font-mono text-[10px] tracking-[0.04em] text-[#C2BDB1] whitespace-nowrap`}>
                           <span className="w-2.5 shrink-0 [@media(pointer:coarse)]:hidden" />
                           <span className="w-7 shrink-0 text-center [@media(pointer:coarse)]:hidden">#</span>
@@ -1939,11 +1951,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 </p>
               </div>
             ) : isLive ? (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between gap-x-2.5 flex-wrap">
-                  <span className="max-md:hidden [@media(max-height:820px)]:hidden font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">OUTPUT LEVEL</span>
+              <div className="flex flex-col max-md:flex-row max-md:items-center gap-1.5 max-md:gap-3">
+                <div className="max-md:hidden flex items-baseline justify-between gap-x-2.5 flex-wrap">
+                  <span className="[@media(max-height:820px)]:hidden font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">OUTPUT LEVEL</span>
                 </div>
-                <LevelMeter getAnalysis={() => mixerRef.current?.analysis ?? null} />
+                <div className="max-md:flex-1 max-md:min-w-[56px]">
+                  <LevelMeter getAnalysis={() => mixerRef.current?.analysis ?? null} />
+                </div>
                 <div className="flex items-center flex-wrap gap-x-[18px] gap-y-1 font-mono text-[12px] text-[#C2BDB1]">
                   <span className="flex items-center gap-1">
                     LISTENERS:{' '}
@@ -1979,7 +1993,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       </span>
                     )}
                   </span>
-                  <span className="min-w-0 truncate" title={title || 'Untitled'}>
+                  <span className="max-md:hidden min-w-0 truncate" title={title || 'Untitled'}>
                     TITLE <span className="text-[#F5F1E8]">{title || 'Untitled'}</span>
                   </span>
                 </div>
@@ -2017,7 +2031,31 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             )}
           </div>
 
-          <div>
+          <div className="flex items-center gap-2">
+            {isLive && !confirmEnd && (
+              // Phones: the controls a host needs mid-show ride in the pinned bar, so they are in reach
+              // wherever the long track list is scrolled. Volume steps instead of a slider a stray tap could jump.
+              <div className="md:hidden shrink-0 flex items-center gap-1.5">
+                <TransportBtn onClick={handleDeckPlayPause} label="Play or pause the deck" disabled={queue.length === 0 && !filePlaying}>
+                  {filePlaying ? <Pause className="w-[15px] h-[15px]" aria-hidden="true" /> : <Play className="w-[15px] h-[15px]" aria-hidden="true" />}
+                </TransportBtn>
+                <TransportBtn onClick={handleDeckNext} label="Skip to next track" disabled={queue.length === 0}>
+                  <SkipForward className="w-[15px] h-[15px]" aria-hidden="true" />
+                </TransportBtn>
+                <div role="group" aria-label="File volume" className="flex items-center">
+                  <TransportBtn onClick={() => handleTrackGainChange('file', stepGain(fileGain, -0.1))} label="File volume down" disabled={queue.length === 0}>
+                    <Minus className="w-4 h-4" aria-hidden="true" />
+                  </TransportBtn>
+                  <span data-testid="bar-file-gain" className="w-10 flex flex-col items-center font-mono tabular-nums leading-tight">
+                    <span className="text-[10px] text-[#C2BDB1]">FILE</span>
+                    <span className="text-[12px] text-[#F5F1E8]">{Math.round(fileGain * 100)}%</span>
+                  </span>
+                  <TransportBtn onClick={() => handleTrackGainChange('file', stepGain(fileGain, 0.1))} label="File volume up" disabled={queue.length === 0}>
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                  </TransportBtn>
+                </div>
+              </div>
+            )}
             {confirmEnd ? (
               <button type="button" onClick={() => setConfirmEnd(false)} className={`${PRIM} ${PRIM_GO}`}>
                 KEEP BROADCASTING
@@ -2038,10 +2076,10 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 onClick={() => setConfirmEnd(true)}
                 disabled={isBusy}
                 data-testid="end-btn"
-                className={`${PRIM} ${PRIM_END}`}
+                className={`${PRIM} ${PRIM_END} min-w-0 max-md:px-2`}
               >
                 <Square className="w-[18px] h-[18px] fill-current" aria-hidden="true" />
-                {status === 'ending' ? 'ENDING...' : 'END BROADCAST'}
+                {status === 'ending' ? 'ENDING...' : <>END<span className="max-md:hidden"> BROADCAST</span></>}
               </button>
             )}
           </div>

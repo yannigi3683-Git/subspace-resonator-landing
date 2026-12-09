@@ -1027,6 +1027,25 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       expect(mixer.setGain).toHaveBeenCalledWith('file-2', 0.75);
     });
 
+    it('the phone File volume buttons step the deck 10% through the fader path, also mid-fade', async () => {
+      await goLiveWithFiles(['alpha', 'beta']);
+      const mixer = liveMixer();
+      startFade();
+      mixer.setGain.mockClear();
+      mixer.rampGain.mockClear();
+
+      fireEvent.click(screen.getByLabelText('File volume down'));
+      expect(mixer.rampGain).toHaveBeenCalledWith('file-2', 0.9, expect.any(Number));
+      expect(mixer.setGain).not.toHaveBeenCalledWith('file-1', 0.9);
+
+      fireEvent.click(screen.getByLabelText('Next track'));
+      mixer.setGain.mockClear();
+      fireEvent.click(screen.getByLabelText('File volume down'));
+      expect(mixer.setGain).toHaveBeenCalledWith('file-1', 0.8);
+      expect(mixer.setGain).toHaveBeenCalledWith('file-2', 0.8);
+      expect(screen.getByTestId('bar-file-gain')).toHaveTextContent('80%');
+    });
+
     it('files added after going live with an empty deck still reach the mixer', async () => {
       mockPublisherConnect.mockImplementation(async () => {
         await Promise.resolve();
@@ -1447,6 +1466,41 @@ describe('GoLivePanel host console H2 deck features', () => {
     const line = await waitFor(() => within(rowFor('alpha')).getByTestId('row-actions'));
     expect(within(line).queryByRole('button', { name: 'Remove alpha from the set' })).not.toBeInTheDocument();
     expect(within(line).queryByRole('button', { name: 'Play alpha now' })).not.toBeInTheDocument();
+  });
+
+  it('the phone Input volume buttons reach the device source', async () => {
+    mockEnumerateDevices.mockReset();
+    mockEnumerateDevices
+      .mockResolvedValueOnce([{ kind: 'audioinput', deviceId: 'dev-1', label: '', groupId: '' }])
+      .mockResolvedValue([{ kind: 'audioinput', deviceId: 'dev-1', label: 'Built-in Microphone', groupId: '' }]);
+    (navigator.mediaDevices as unknown as { getUserMedia: unknown }).getUserMedia =
+      vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-input');
+    });
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    await waitFor(() => screen.getByTestId('enable-audio-btn'));
+    expect(screen.queryByLabelText('Input volume up')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('enable-audio-btn'));
+    await waitFor(() => screen.getByText('Built-in Microphone'));
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+    const mixer = vi.mocked(HostMixer).mock.results[vi.mocked(HostMixer).mock.results.length - 1].value;
+    await waitFor(() => expect(mixer.addAudioDevice).toHaveBeenCalled());
+    mixer.setGain.mockClear();
+    fireEvent.click(screen.getByLabelText('Input volume up'));
+    expect(mixer.setGain).toHaveBeenCalledWith('src-1', 1.1);
+  });
+
+  it('the bar play and skip buttons drive the deck', async () => {
+    await goLiveWithFiles(['alpha', 'beta']);
+    fireEvent.click(screen.getByLabelText('Skip to next track'));
+    await waitFor(() => expect(within(screen.getByLabelText('Playlist')).getByLabelText('Play beta')).toHaveAttribute('aria-current', 'true'));
+    const el = lastAudio();
+    el.pause.mockClear();
+    fireEvent.click(screen.getByLabelText('Play or pause the deck'));
+    expect(el.pause).toHaveBeenCalled();
   });
 
   it('PLAY NEXT in the action line cues without touching audio', async () => {
