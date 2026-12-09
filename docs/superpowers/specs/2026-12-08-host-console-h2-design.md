@@ -131,6 +131,10 @@ on f22e167.
   -/+ (10 % steps through the same fader path, so a fade is still re-targeted) beside END; INPUT
   -/+ sits in the input channel. Steps, not a slider: on Android a tap on a slider's track jumps the
   value. The fader bay is hidden on phones only while live, so levels are set before GO LIVE.
+  **Play/pause and next appear twice on a phone at the top of the page** (dial and bottom bar).
+  Kept on purpose (owner, 2026-12-09, shown three mockups): both call the same handlers and read
+  the same state. Rejected: hiding the dial copies on phones, and showing the bar copies only once
+  scrolled (needs JS, buttons would move under the thumb). Do not "fix" the duplicate.
 - The phone warning is chosen by CSS (`pointer:coarse`), not `maxTouchPoints`, which is also true
   on touch laptops.
 - The 1024-1279 touch-tablet layout is unchanged (owner: tablets not a target).
