@@ -4,6 +4,7 @@
 // Run from that folder:  node <this file> <baseUrl> <outDir> <off|live>
 // <baseUrl> serves a page that renders AdminConsole with a fake Supabase (see the plan's Task 0).
 // "live" means the page under test was forced on air (only ever in a throwaway worktree).
+// ONLY=<regex> limits the run to matching sizes.
 // Prints one line per check: PASS/FAIL, size, check, measured value. Exit code 1 if any FAIL.
 const { chromium } = require('playwright-core');
 const [base, out, mode] = process.argv.slice(2);
@@ -51,7 +52,7 @@ const report = (ok, size, check, value) => { if (!ok) failed++; console.log(`${o
 
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || (process.env.LOCALAPPDATA + '/ms-playwright/chromium-1243/chrome-win64/chrome.exe') });
-  for (const [size, w, h, touch, count, checks] of SIZES) {
+  for (const [size, w, h, touch, count, checks] of SIZES.filter(([s]) => !process.env.ONLY || new RegExp(process.env.ONLY).test(s))) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => console.log(size, 'PAGEERR', e.message));
