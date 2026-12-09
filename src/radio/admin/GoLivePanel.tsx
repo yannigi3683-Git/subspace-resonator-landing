@@ -81,6 +81,7 @@ interface Props {
 const BTN = 'inline-flex items-center justify-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 bg-[#38393E] border border-[#9A9DA5] text-[#F5F1E8] font-mono text-[11px] tracking-[0.1em] rounded-[5px] whitespace-nowrap hover:enabled:border-[#EDE5CF] disabled:opacity-40 disabled:cursor-not-allowed';
 const TOOL = 'inline-flex items-center justify-center min-h-[28px] [@media(pointer:coarse)]:min-h-[44px] px-[5px] bg-[#38393E] border border-[#9A9DA5] text-[#F5F1E8] font-mono text-[10px] tracking-[0.06em] rounded-[5px] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed';
 const DBTN = 'inline-flex items-center justify-center min-h-[30px] [@media(pointer:coarse)]:min-h-[44px] px-3 bg-[#38393E] border border-[#9A9DA5] text-[#EDE5CF] font-mono text-[10px] tracking-[0.1em] rounded-[5px]';
+const ACTBTN = 'inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-4 bg-[#38393E] border border-[#9A9DA5] font-mono text-[11px] tracking-[0.1em] rounded-[5px] whitespace-nowrap';
 const INPUT = 'min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-2.5 bg-[#141518] border border-[#9A9DA5] text-[#F5F1E8] font-sans text-[14px] rounded-[5px] focus:outline-none focus:border-[#EDE5CF] disabled:opacity-50';
 const LABEL = 'font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]';
 const HINT = 'font-sans text-[12px] leading-[1.45] text-[#C2BDB1]';
@@ -1598,13 +1599,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   {queue.length > 0 ? (
                     <div className="flex-1 min-h-[152px] min-w-0 flex gap-3">
                       <div className="flex-1 min-w-0 min-h-0 overflow-y-auto max-h-[60vh] lg:max-h-none [scrollbar-gutter:stable]">
-                        <div aria-hidden="true" className={`sticky top-0 z-[1] ${deckFocus ? 'lg:hidden' : ''} flex items-center gap-1.5 h-5 pl-1 pr-0.5 bg-[#2A2723] border-b border-[#8E8574] font-mono text-[10px] tracking-[0.04em] text-[#C2BDB1] whitespace-nowrap`}>
+                        <div aria-hidden="true" className={`sticky top-0 z-[1] ${deckFocus ? 'lg:hidden' : ''} max-md:hidden flex items-center gap-1.5 h-5 pl-1 pr-0.5 bg-[#2A2723] border-b border-[#8E8574] font-mono text-[10px] tracking-[0.04em] text-[#C2BDB1] whitespace-nowrap`}>
                           <span className="w-2.5 shrink-0 [@media(pointer:coarse)]:hidden" />
-                          <span className="w-7 shrink-0 text-center [@media(pointer:coarse)]:w-11">#</span>
+                          <span className="w-7 shrink-0 text-center [@media(pointer:coarse)]:hidden">#</span>
                           <span className="flex-1 min-w-0 pl-1">TRACK</span>
                           <span className="w-14 shrink-0 text-right" title="Estimated start times">AIRS AT</span>
                           <span className="w-11 shrink-0 text-right">LENGTH</span>
-                          <span className="w-[26px] shrink-0 [@media(pointer:coarse)]:w-11" />
+                          <span className="w-[26px] shrink-0 [@media(pointer:coarse)]:hidden" />
                         </div>
                         <ul aria-label="Playlist" className={`list-none m-0 p-0 ${deckFocus ? 'lg:[columns:4_340px] lg:[column-gap:24px] lg:[column-rule:1px_solid_rgba(142,133,116,.5)]' : ''}`}>
                           {queue.map((t, i) => {
@@ -1613,6 +1614,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                             const at = setTimes.startAt[i];
                             const airs = played ? 'PLAYED' : at === null || at === undefined ? '--:--' : `~${formatClockTime(at, nowMs)}`;
                             const canCue = !fading && i > Math.max(curIdx, 0) + 1;
+                            const len = durations[t.id] ? formatSetClock(durations[t.id]) : '--:--';
+                            const selected = selectedId === t.id;
+                            const onAir = isCurrent && isLive;
                             return (
                               <li
                                 key={t.id}
@@ -1626,9 +1630,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                 }}
                                 onDragEnd={() => { dragSrcIdx.current = null; setDragOverIdx(null); }}
                                 className={[
-                                  'group relative break-inside-avoid flex items-center gap-1.5 h-[30px] [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-[44px] pl-1 pr-0.5 border-b border-white/[0.06] min-w-0',
+                                  'group relative break-inside-avoid flex items-center gap-1.5 h-[30px] max-md:h-auto max-md:min-h-[30px] max-md:flex-wrap [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-[44px] pl-1 pr-0.5 border-b border-white/[0.06] min-w-0',
                                   isCurrent ? 'bg-[#46474C] rounded-[5px]' : '',
-                                  selectedId === t.id ? 'bg-[#A8D8EA]/[0.10] shadow-[inset_2px_0_0_#A8D8EA]' : '',
+                                  selected ? 'bg-[#A8D8EA]/[0.10] shadow-[inset_2px_0_0_#A8D8EA]' : '',
                                   dragOverIdx === i && dragSrcIdx.current !== i ? 'border-t-2 border-t-[#EDE5CF]' : '',
                                 ].join(' ')}
                               >
@@ -1640,7 +1644,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   aria-current={isCurrent ? 'true' : undefined}
                                   aria-label={`Play ${t.name}`}
                                   title="Play this track now"
-                                  className="group/play w-7 h-[30px] shrink-0 flex items-center justify-center rounded font-mono text-[10px] text-[#C2BDB1] tabular-nums bg-transparent hover:bg-[#EDE5CF] hover:text-[#17140E] [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:h-11"
+                                  className="group/play w-7 h-[30px] shrink-0 flex items-center justify-center rounded font-mono text-[10px] text-[#C2BDB1] tabular-nums bg-transparent hover:bg-[#EDE5CF] hover:text-[#17140E] [@media(pointer:coarse)]:hidden"
                                 >
                                   {isCurrent && filePlaying ? (
                                     <>
@@ -1658,14 +1662,15 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   type="button"
                                   onClick={() => setSelectedId((s) => (s === t.id ? null : t.id))}
                                   data-track-name={t.id}
-                                  aria-pressed={selectedId === t.id}
+                                  aria-pressed={selected}
                                   title="Show details (does not play)"
                                   className={[
-                                    'flex-1 min-w-0 flex items-center min-h-7 [@media(pointer:coarse)]:min-h-11 px-1 text-left font-sans text-[13px] bg-transparent rounded cursor-pointer hover:bg-white/[0.06]',
+                                    'flex-1 min-w-0 flex items-center max-md:flex-col max-md:items-stretch max-md:justify-center min-h-7 [@media(pointer:coarse)]:min-h-11 px-1 text-left font-sans text-[13px] bg-transparent rounded cursor-pointer hover:bg-white/[0.06]',
                                     isCurrent ? 'text-[#F5F1E8] font-semibold' : played ? 'text-[#C2BDB1]' : 'text-[#DCD7CC]',
                                   ].join(' ')}
                                 >
-                                  <span className={selectedId === t.id ? 'truncate max-md:whitespace-normal max-md:break-words max-md:leading-tight max-md:py-1' : 'truncate'} title={t.name}>{t.name}</span>
+                                  <span className={`truncate max-md:whitespace-normal max-md:break-words max-md:leading-tight max-md:pt-1 ${selected ? '' : 'max-md:line-clamp-2'}`} title={t.name}>{t.name}</span>
+                                  <span data-testid="row-meta" aria-hidden="true" className="md:hidden pb-1 font-mono text-[11px] text-[#C2BDB1] tabular-nums">{`${airs} · ${len}`}</span>
                                 </button>
                                 {canCue && (
                                   <button
@@ -1673,7 +1678,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                     onClick={() => handleCueNext(t.id)}
                                     aria-label={`Play ${t.name} next`}
                                     title="Play next (the latest NEXT pick plays first)"
-                                    className={`absolute right-[160px] top-1/2 -translate-y-1/2 h-[22px] px-[7px] bg-[#38393E] border border-[#9A9DA5] text-[#EDE5CF] font-mono text-[10px] tracking-[0.08em] rounded whitespace-nowrap shadow-[0_0_0_4px_#24211E] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!bg-[#EDE5CF] hover:!text-[#17140E] transition-opacity ${deckFocus ? '[@media(pointer:coarse)]:static [@media(pointer:coarse)]:translate-y-0 [@media(pointer:coarse)]:shrink-0 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] [@media(pointer:coarse)]:shadow-none' : '[@media(pointer:coarse)]:hidden'}`}
+                                    className={`absolute right-[160px] max-md:right-[34px] top-1/2 -translate-y-1/2 h-[22px] px-[7px] bg-[#38393E] border border-[#9A9DA5] text-[#EDE5CF] font-mono text-[10px] tracking-[0.08em] rounded whitespace-nowrap shadow-[0_0_0_4px_#24211E] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!bg-[#EDE5CF] hover:!text-[#17140E] transition-opacity [@media(pointer:coarse)]:hidden`}
                                   >
                                     NEXT
                                   </button>
@@ -1681,12 +1686,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                 <span
                                   data-testid="airs-at"
                                   title={played ? 'Already played' : at == null ? 'Start time unknown' : 'Estimated start time'}
-                                  className={`w-14 shrink-0 text-right font-mono tabular-nums ${played ? 'text-[10px] text-[#B4AB9A]' : isCurrent ? 'text-[11px] text-[#F4E2B8]' : at == null ? 'text-[11px] text-[#C2BDB1]' : 'text-[11px] text-[#A8D8EA]'}`}
+                                  className={`w-14 shrink-0 max-md:hidden text-right font-mono tabular-nums ${played ? 'text-[10px] text-[#B4AB9A]' : isCurrent ? 'text-[11px] text-[#F4E2B8]' : at == null ? 'text-[11px] text-[#C2BDB1]' : 'text-[11px] text-[#A8D8EA]'}`}
                                 >
                                   {airs}
                                 </span>
-                                <span className="w-11 shrink-0 text-right font-mono text-[11px] text-[#C2BDB1] tabular-nums">
-                                  {durations[t.id] ? formatSetClock(durations[t.id]) : '--:--'}
+                                <span className="w-11 shrink-0 max-md:hidden text-right font-mono text-[11px] text-[#C2BDB1] tabular-nums">
+                                  {len}
                                 </span>
                                 <button
                                   type="button"
@@ -1694,10 +1699,32 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   disabled={fading}
                                   title="Remove"
                                   aria-label={`Remove ${t.name}`}
-                                  className="shrink-0 w-[26px] h-[26px] [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:h-11 p-0 bg-transparent border-0 text-[#C2BDB1] font-mono text-[13px] leading-none hover:enabled:text-[#FF8A84] disabled:opacity-30 disabled:cursor-not-allowed"
+                                  className="shrink-0 w-[26px] h-[26px] [@media(pointer:coarse)]:hidden p-0 bg-transparent border-0 text-[#C2BDB1] font-mono text-[13px] leading-none hover:enabled:text-[#FF8A84] disabled:opacity-30 disabled:cursor-not-allowed"
                                 >
                                   &#10005;
                                 </button>
+                                {selected && (
+                                  // Touch rows carry no play / NEXT / remove buttons: a thumb scrolling the list must never
+                                  // cut or silence the show. A tapped name opens this line instead. Mouse users keep the row buttons.
+                                  <div data-testid="row-actions" className="basis-full [@media(pointer:fine)]:hidden flex flex-col gap-2 pl-1 pb-2">
+                                    <div className="flex flex-wrap gap-2">
+                                      {!onAir && (
+                                        <button type="button" onClick={() => handleJumpTo(t.id)} aria-label={`Play ${t.name} now`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NOW</button>
+                                      )}
+                                      {canCue && (
+                                        <button type="button" onClick={() => handleCueNext(t.id)} aria-label={`Cue ${t.name} to play next`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NEXT</button>
+                                      )}
+                                      {!onAir && (
+                                        <button type="button" onClick={() => handleRemoveTrack(t.id)} disabled={fading} aria-label={`Remove ${t.name} from the set`} className={`${ACTBTN} ml-auto text-[#FF8A84] disabled:opacity-30`}>REMOVE</button>
+                                      )}
+                                    </div>
+                                    {(metaTags.artist || metaTags.album || metaTags.year) && (
+                                      <p className="m-0 font-sans text-[12px] text-[#DCD7CC]">
+                                        {[metaTags.artist, metaTags.album, metaTags.year].filter(Boolean).join(' · ')}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
                               </li>
                             );
                           })}

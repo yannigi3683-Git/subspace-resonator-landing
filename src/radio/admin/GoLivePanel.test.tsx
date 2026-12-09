@@ -1311,7 +1311,9 @@ describe('GoLivePanel host console H2 deck features', () => {
   const rowNames = () =>
     within(screen.getByLabelText('Playlist')).getAllByRole('button')
       .filter((b) => b.hasAttribute('data-track-name'))
-      .map((b) => b.textContent?.replace(/^\d+/, '').trim());
+      .map((b) => b.querySelector('[title]')?.textContent);
+
+  const rowFor = (n: string) => within(screen.getByLabelText('Playlist')).getByText(n).closest('li')!;
 
   const lastAudio = () => audioInstances[audioInstances.length - 1];
 
@@ -1413,5 +1415,49 @@ describe('GoLivePanel host console H2 deck features', () => {
     act(() => { el.ontimeupdate?.(); });
     const inputs = screen.getByTestId('go-live-panel').querySelectorAll('input[type=file]');
     inputs.forEach((i) => expect(i).toBeDisabled());
+  });
+
+  it('the narrow-screen second line carries the air time and length', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((f) => (f as File).name);
+    durationByName['alpha.mp3'] = 185;
+    durationByName['beta.mp3'] = 60;
+    await goLiveWithFiles(['alpha', 'beta']);
+    await waitFor(() => expect(within(rowFor('beta')).getByTestId('row-meta')).toHaveTextContent('1:00'));
+    const airs = within(rowFor('beta')).getByTestId('airs-at').textContent;
+    expect(within(rowFor('beta')).getByTestId('row-meta').textContent).toBe(`${airs} · 1:00`);
+    expect(screen.getAllByTestId('airs-at')).toHaveLength(2);
+  });
+
+  it('tapping a name opens its action line with tags; tapping again closes it', async () => {
+    await goLiveWithFiles(['alpha', 'tagged']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('tagged'));
+    const line = await waitFor(() => within(rowFor('tagged')).getByTestId('row-actions'));
+    await waitFor(() => expect(line).toHaveTextContent('Subspace Resonator'));
+    expect(within(line).getByRole('button', { name: 'Play tagged now' })).toBeInTheDocument();
+    expect(within(line).getByRole('button', { name: 'Remove tagged from the set' })).toBeInTheDocument();
+    expect(within(line).queryByRole('button', { name: 'Cue tagged to play next' })).not.toBeInTheDocument(); // already next
+    expect(within(rowFor('alpha')).queryByTestId('row-actions')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('tagged'));
+    await waitFor(() => expect(within(rowFor('tagged')).queryByTestId('row-actions')).not.toBeInTheDocument());
+  });
+
+  it('the action line never offers REMOVE or PLAY NOW on the track on air', async () => {
+    await goLiveWithFiles(['alpha', 'beta']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('alpha'));
+    const line = await waitFor(() => within(rowFor('alpha')).getByTestId('row-actions'));
+    expect(within(line).queryByRole('button', { name: 'Remove alpha from the set' })).not.toBeInTheDocument();
+    expect(within(line).queryByRole('button', { name: 'Play alpha now' })).not.toBeInTheDocument();
+  });
+
+  it('PLAY NEXT in the action line cues without touching audio', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+    const el = lastAudio();
+    const src = el.src;
+    el.pause.mockClear();
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('delta'));
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Cue delta to play next' })));
+    await waitFor(() => expect(rowNames()).toEqual(['alpha', 'delta', 'beta', 'gamma']));
+    expect(el.src).toBe(src);
+    expect(el.pause).not.toHaveBeenCalled();
   });
 });

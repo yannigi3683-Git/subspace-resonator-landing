@@ -71,10 +71,12 @@ const report = (ok, size, check, value) => { if (!ok) failed++; console.log(`${o
       const visible = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.opacity !== '0'; };
       const all = [...document.querySelectorAll('body *')].filter(visible);
       const overflow = all.filter((e) => e.getBoundingClientRect().right > vw + 1).map((e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 24));
+      // Text past a box that already clips it (truncate) is not visible overflow.
+      const clipped = (d, sec, sr) => { for (let a = d.parentElement; a && a !== sec; a = a.parentElement) { if (getComputedStyle(a).overflowX !== 'visible' && a.getBoundingClientRect().right <= sr.right + 1) return true; } return false; };
       const rackPoke = [];
       for (const sec of document.querySelectorAll('section[aria-label]')) {
         const sr = sec.getBoundingClientRect(); if (!sr.width) continue;
-        for (const d of sec.querySelectorAll('*')) { if (!visible(d)) continue; const r = d.getBoundingClientRect(); if (r.right > sr.right + 1) { rackPoke.push(`${sec.getAttribute('aria-label')}:${(d.getAttribute('aria-label') || d.textContent || d.tagName).trim().slice(0, 18)}`); break; } }
+        for (const d of sec.querySelectorAll('*')) { if (!visible(d)) continue; const r = d.getBoundingClientRect(); if (r.right > sr.right + 1 && !clipped(d, sec, sr)) { rackPoke.push(`${sec.getAttribute('aria-label')}:${(d.getAttribute('aria-label') || d.textContent || d.tagName).trim().slice(0, 18)}`); break; } }
       }
       const ul = document.querySelector('ul[aria-label=Playlist]');
       const box = ul && ul.parentElement;
