@@ -85,7 +85,7 @@ const report = (ok, size, check, value) => { if (!ok) failed++; console.log(`${o
         const top = head && visible(head) ? head.getBoundingClientRect().bottom : br.top;
         rows = [...ul.querySelectorAll('li')].filter((li) => { const r = li.getBoundingClientRect(); return r.top >= top - 0.5 && r.bottom <= Math.min(br.bottom, vh) + 0.5; }).length;
       }
-      const nameW = [...document.querySelectorAll('[data-track-name] [title]')].filter(visible).slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().width));
+      const nameW = [...document.querySelectorAll('[data-track-name]')].filter(visible).slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().width));
       const card = document.querySelector('section[aria-label="Track info"]');
       const cardInfo = card && visible(card) ? { h: Math.round(card.getBoundingClientRect().height), title: /TITLE/.test(card.textContent) && [...card.querySelectorAll('dt')].some((d) => d.textContent === 'TITLE' && visible(d)) } : null;
       const prog = document.querySelector('section[aria-label="Program"]');
@@ -114,7 +114,7 @@ const report = (ok, size, check, value) => { if (!ok) failed++; console.log(`${o
       }
       if (c === 'expand3') {
         await p.getByRole('button', { name: 'EXPAND' }).click(); await p.waitForTimeout(400);
-        const e = await p.evaluate(() => { const ul = document.querySelector('ul[aria-label=Playlist]'); const lefts = new Set([...ul.querySelectorAll('li')].map((li) => Math.round(li.getBoundingClientRect().left))); const nw = [...document.querySelectorAll('[data-track-name] [title]')].slice(0, 3).map((x) => Math.round(x.getBoundingClientRect().width)); return { cols: lefts.size, nw }; });
+        const e = await p.evaluate(() => { const ul = document.querySelector('ul[aria-label=Playlist]'); const lefts = new Set([...ul.querySelectorAll('li')].map((li) => Math.round(li.getBoundingClientRect().left))); const nw = [...document.querySelectorAll('[data-track-name]')].slice(0, 3).map((x) => Math.round(x.getBoundingClientRect().width)); return { cols: lefts.size, nw }; });
         await p.screenshot({ path: `${out}/${mode}-${size}-expand.png` });
         report(e.cols === 3 && Math.min(...e.nw) >= 180, size, c, JSON.stringify(e));
         await p.getByRole('button', { name: 'COLLAPSE' }).click(); await p.waitForTimeout(300);

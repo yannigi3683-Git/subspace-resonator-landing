@@ -1606,7 +1606,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           <span className="w-11 shrink-0 text-right">LENGTH</span>
                           <span className="w-[26px] shrink-0 [@media(pointer:coarse)]:w-11" />
                         </div>
-                        <ul aria-label="Playlist" className={`list-none m-0 p-0 ${deckFocus ? 'lg:[columns:4_270px] lg:[column-gap:24px] lg:[column-rule:1px_solid_rgba(142,133,116,.5)]' : ''}`}>
+                        <ul aria-label="Playlist" className={`list-none m-0 p-0 ${deckFocus ? 'lg:[columns:4_340px] lg:[column-gap:24px] lg:[column-rule:1px_solid_rgba(142,133,116,.5)]' : ''}`}>
                           {queue.map((t, i) => {
                             const isCurrent = t.id === currentTrackId;
                             const played = curIdx >= 0 && i < curIdx;
