@@ -1382,9 +1382,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
 
             {/* CENTRE: program dial + file deck */}
             <Rack label="Program" strip="#E8D3A0" className="order-1 lg:order-none">
-              <div className="shrink-0 p-2.5 rounded-[10px]" style={{ background: WOOD }}>
+              <div className={`shrink-0 rounded-[10px] ${deckFocus ? 'p-1' : 'p-2.5'}`} style={{ background: WOOD }}>
                 <div
-                  className="relative flex flex-col gap-1.5 px-4 py-2.5 border border-[#9A9DA5] rounded-md"
+                  className={`relative flex flex-col border border-[#9A9DA5] rounded-md ${deckFocus ? 'gap-1 px-3 py-1.5' : 'gap-1.5 px-4 py-2.5'}`}
                   style={{ background: 'linear-gradient(180deg,#1E1C19,#121110)' }}
                 >
                   {(['top-[5px] left-[5px]', 'top-[5px] right-[5px]', 'bottom-[5px] left-[5px]', 'bottom-[5px] right-[5px]'] as const).map((pos) => (
@@ -1395,7 +1395,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       style={{ background: 'radial-gradient(circle at 35% 35%,#F1D9A0,#8A6A34)', boxShadow: '0 0 0 1px #2A1C0E' }}
                     />
                   ))}
-                  {isLive && <span className={LABEL}>WHAT&apos;S GOING OUT</span>}
+                  {isLive && !deckFocus && <span className={LABEL}>WHAT&apos;S GOING OUT</span>}
                   <div
                     className="relative shrink-0 min-h-[34px] border-2 border-[#9A9DA5] rounded-md overflow-hidden px-[18px] pt-1.5 flex flex-col gap-0.5"
                     style={{ background: '#050403', boxShadow: 'inset 0 0 40px rgba(244,226,184,.10),inset 0 0 0 1px rgba(244,226,184,.15)' }}
@@ -1421,6 +1421,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                     </div>
                     {isLive && currentTrackName && position.dur > 0 && (
                       <>
+                        {!deckFocus && (<>
                         <div aria-hidden="true" className="shrink-0 h-3 flex justify-between font-mono text-[10px] text-[#F4E2B8] opacity-75">
                           {Array.from({ length: 10 }, (_, i) => (
                             <span key={i}>{formatClock((position.dur * i) / 9)}</span>
@@ -1431,6 +1432,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                             <span key={i} className={`w-px bg-[#F4E2B8] ${i % 4 === 0 ? 'h-2' : 'h-1'}`} />
                           ))}
                         </div>
+                        </>)}
                         {/* Scrub bar. Native range input, so drag / touch / arrows / Home / End and the
                             slider role all come for free. The seek commits on release (see `scrub`). */}
                         <div className="-mx-1.5 -mt-1">
@@ -1543,7 +1545,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                     >
                       CROSSFADING · EDITS LOCKED
                     </span>
-                  ) : (
+                  ) : queue.length > 0 && (
                     <>
                       <button type="button" onClick={handleShuffle} disabled={queue.length < 2} className={TOOL}>
                         SHUFFLE
@@ -1562,8 +1564,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       </button>
                     </>
                   )}
-                  {fileInput('ADD FILES', false, `${TOOL} md:hidden lg:inline-flex ${deckFocus ? '' : 'xl:hidden'}`)}
-                  {fileInput('ADD FOLDER', true, `${TOOL} md:hidden lg:inline-flex ${deckFocus ? '' : 'xl:hidden'}`)}
+                  {fileInput('ADD FILES', false, `${TOOL} ${queue.length === 0 ? 'hidden' : `md:hidden lg:inline-flex ${deckFocus ? '' : 'xl:hidden'}`}`)}
+                  {fileInput('ADD FOLDER', true, `${TOOL} ${queue.length === 0 ? 'hidden' : `md:hidden lg:inline-flex ${deckFocus ? '' : 'xl:hidden'}`}`)}
                   </span>
                 </div>
 
