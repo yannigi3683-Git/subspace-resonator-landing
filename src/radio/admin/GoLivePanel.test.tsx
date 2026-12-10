@@ -1389,6 +1389,43 @@ describe('GoLivePanel host console H2 deck features', () => {
     expect(screen.getByText('CLEAR PLAYED')).toBeDisabled();
   });
 
+  describe('phone window on a long deck', () => {
+    const names = Array.from({ length: 12 }, (_, i) => `t${String(i).padStart(2, '0')}`);
+    const phoneHidden = (n: string) => rowFor(n).className.includes('max-md:hidden');
+
+    it('collapsed, a phone shows the playing track and the next six, and counts the rest', async () => {
+      await goLiveWithFiles(names);
+      for (let k = 0; k < 3; k++) fireEvent.click(screen.getByLabelText('Next track'));
+      await waitFor(() => expect(screen.getByRole('button', { name: /3 played above/ })).toBeInTheDocument());
+
+      expect(names.filter(phoneHidden)).toEqual(['t00', 't01', 't02', 't10', 't11']);
+      expect(screen.getByRole('button', { name: /2 more below/ })).toBeInTheDocument();
+    });
+
+    it('EXPAND shows every row on a phone and the count lines go away', async () => {
+      await goLiveWithFiles(names);
+      for (let k = 0; k < 3; k++) fireEvent.click(screen.getByLabelText('Next track'));
+      await waitFor(() => screen.getByRole('button', { name: /3 played above/ }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'EXPAND' }));
+      expect(names.filter(phoneHidden)).toEqual([]);
+      expect(screen.queryByRole('button', { name: /played above/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /more below/ })).not.toBeInTheDocument();
+    });
+
+    it('tapping a count line expands the deck', async () => {
+      await goLiveWithFiles(names);
+      fireEvent.click(screen.getByRole('button', { name: /5 more below/ }));
+      expect(screen.getByRole('button', { name: 'COLLAPSE' })).toBeInTheDocument();
+      expect(names.filter(phoneHidden)).toEqual([]);
+    });
+
+    it('a short deck shows no count lines', async () => {
+      await goLiveWithFiles(names.slice(0, 5));
+      expect(screen.queryByRole('button', { name: /played above|more below/ })).not.toBeInTheDocument();
+    });
+  });
+
   it('rows above the current one read PLAYED; later rows get an estimated start', async () => {
     await goLiveWithFiles(['alpha', 'beta', 'gamma']);
     fireEvent.click(screen.getByLabelText('Next track'));

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2, Minus, Plus } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2, Minus, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
@@ -34,6 +34,7 @@ const loadedTrackIds = new WeakMap<HTMLAudioElement, string>();
 // Smoothing for a FILE fader move made while a crossfade is running: short enough to feel
 // immediate, long enough not to click.
 const FADER_RETARGET_SEC = 0.3;
+const PHONE_DECK_ROWS = 7;
 
 function loadInto(el: HTMLAudioElement, track: DeckTrack) {
   el.src = track.url;
@@ -1204,6 +1205,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const activeCeiling = autoPilot ? QUALITY_PRESETS.hq : QUALITY_PRESETS[quality];
   const isLive = status === 'live';
   const deckFocus = playlistExpanded && queue.length > 0;
+  // Phones: the list is one page scroll, so collapsed it shows the playing track and the next few
+  // (what the host acts on) and counts the rest. Hidden by CSS below md only; EXPAND shows all.
+  const phoneFrom = Math.max(curIdx, 0);
+  const phoneRowHidden = (i: number, id: string) => !deckFocus && id !== selectedId && (i < phoneFrom || i >= phoneFrom + PHONE_DECK_ROWS);
+  const phoneHiddenAbove = queue.filter((t, i) => i < phoneFrom && phoneRowHidden(i, t.id)).length;
+  const phoneHiddenBelow = queue.filter((t, i) => i >= phoneFrom && phoneRowHidden(i, t.id)).length;
 
   const lampKind: LampKind = isLive ? 'live' : isBusy ? 'busy' : status === 'error' ? 'err' : orphanedLive ? 'orphan' : 'off';
   const lampText = isLive ? 'ON AIR' : status === 'starting' ? 'CONNECTING…' : status === 'ending' ? 'ENDING…' : 'OFF AIR';
@@ -1637,6 +1644,11 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           <span className="w-[26px] shrink-0 [@media(pointer:coarse)]:hidden" />
                         </div>
                         <ul aria-label="Playlist" className={`list-none m-0 p-0 ${deckFocus ? 'lg:[columns:4_340px] lg:[column-gap:24px] lg:[column-rule:1px_solid_rgba(142,133,116,.5)]' : ''}`}>
+                          {phoneHiddenAbove > 0 && (
+                            <li className="md:hidden">
+                              <PhoneCountLine n={phoneHiddenAbove} what="played above" total={queue.length} up onClick={() => setPlaylistExpanded(true)} />
+                            </li>
+                          )}
                           {queue.map((t, i) => {
                             const isCurrent = t.id === currentTrackId;
                             const played = curIdx >= 0 && i < curIdx;
@@ -1659,6 +1671,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                 }}
                                 onDragEnd={() => { dragSrcIdx.current = null; setDragOverIdx(null); }}
                                 className={[
+                                  phoneRowHidden(i, t.id) ? 'max-md:hidden' : '',
                                   'group relative break-inside-avoid flex items-center gap-1.5 h-[30px] max-md:h-auto max-md:min-h-[30px] max-md:flex-wrap [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-[44px] pl-1 pr-0.5 border-b border-white/[0.06] min-w-0',
                                   isCurrent ? 'bg-[#46474C] rounded-[5px]' : '',
                                   selected ? 'bg-[#A8D8EA]/[0.10] shadow-[inset_2px_0_0_#A8D8EA]' : '',
@@ -1758,6 +1771,11 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                               </li>
                             );
                           })}
+                          {phoneHiddenBelow > 0 && (
+                            <li className="md:hidden">
+                              <PhoneCountLine n={phoneHiddenBelow} what="more below" total={queue.length} onClick={() => setPlaylistExpanded(true)} />
+                            </li>
+                          )}
                         </ul>
                       </div>
 
@@ -2375,6 +2393,22 @@ function LiveInputMeter({ getLevel }: { getLevel: () => number }) {
     >
       <SegmentMeter level={level} />
     </div>
+  );
+}
+
+function PhoneCountLine({ n, what, total, up, onClick }: { n: number; what: string; total: number; up?: boolean; onClick: () => void }) {
+  const Chev = up ? ChevronUp : ChevronDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${n} ${what}. Show all ${total} tracks`}
+      aria-expanded={false}
+      className="my-1.5 w-full min-h-[44px] flex items-center gap-2 px-2.5 text-left font-mono text-[11px] tracking-[0.06em] text-[#C2BDB1] bg-white/[0.04] border border-[#8E8574]/50 rounded-[5px]"
+    >
+      <span><span className="text-[#F4E2B8]">{n}</span> {what} · show all {total}</span>
+      <Chev className="ml-auto w-3.5 h-3.5 shrink-0 text-[#E8DFC8]" aria-hidden="true" />
+    </button>
   );
 }
 

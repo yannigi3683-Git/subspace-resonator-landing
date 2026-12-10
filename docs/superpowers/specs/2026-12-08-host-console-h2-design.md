@@ -170,6 +170,24 @@ costs about one row on short laptops, and the bar height with `(adapting)` and a
 Both go into the owner's real-phone test before merge, along with a stray tap on the scrub bar
 while scrolling (it seeks on release; pre-existing).
 
+**D11. Phone deck window (owner report with a 31-track folder, then "1", 2026-12-10).** On a phone
+(below 768 px, any Android phone upright, or a narrow desktop window) the list is part of the one
+page scroll, so collapsed it drew every track and EXPAND changed nothing in the list (it only folds
+away the input, faders and tuning). The owner's screenshot also showed 14 finished tracks above the
+one on air. Now, collapsed, the list shows the playing track and the next six
+(`PHONE_DECK_ROWS = 7`; off air it starts at the first track) and counts the rest in two 44 px
+bordered buttons with a chevron, `N played above · show all 31` and `N more below · show all 31` (design-critic:
+plain text read as a caption, not a control). A tap on either, or EXPAND, shows everything.
+The window follows the playing track by itself, and a row the host has selected stays visible.
+Done with `max-md:hidden` per row, so tablets and desktops (768 and up) are untouched and no scroll
+box was added inside the page (rejected: a fixed-height list with its own scroll, where a thumb can
+get stuck). Cost: to jump to a track far down the host taps EXPAND first. Audio, mixer and deck code
+untouched. Measured with 31 tracks at 412x800 touch: list 1447 px expanded, 416 px collapsed, 31
+rows against 7 plus the two count lines; same shape at 360x690 and at a 683x657 mouse window; 768x1024
+unchanged at 31 rows.
+
+D11 not done (design-critic NICE items): a COLLAPSE line at the bottom of the expanded list (COLLAPSE stays in the deck header), and centring the playing row on first view at 360 px, where the list begins below the first screen.
+
 ## Accessibility
 
 Text >= 10px; touch targets >= 44px (the console already uses `min-h-[44px]`). The crossfade
