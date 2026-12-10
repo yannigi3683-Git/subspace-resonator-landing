@@ -35,6 +35,7 @@ vi.mock('../rtc/hostMixer', () => ({
       resume: vi.fn().mockResolvedValue(undefined),
       stop: vi.fn(),
       removeSource: vi.fn(),
+      sourceLevel: vi.fn(() => 0),
       get analysis() { return null; },
       get entries() { return [] as const; },
     };
@@ -673,7 +674,8 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       publisherCallbacksRef.current?.onSessionReady('cf-deck');
     });
 
-    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    const sb = makeSupabase();
+    render(<GoLivePanel supabase={sb} authToken={async () => 't'} />);
     await waitFor(() => screen.getByTestId('go-live-panel'));
 
     const fileInput = screen.getByTestId('go-live-panel').querySelector('input[type=file]')!;
@@ -684,6 +686,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
 
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
+    return sb;
   }
 
   function playlistJumpRows() {
@@ -699,6 +702,28 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
     const rows = playlistJumpRows();
     expect(rows[0]).toHaveAttribute('aria-current', 'true');
     expect(rows[1]).not.toHaveAttribute('aria-current', 'true');
+  });
+
+  // The supabase mock hands every channel the same object, so filter sends by event.
+  function lastNp(sb: SupabaseClient) {
+    const send = vi.mocked(sb.channel).mock.results[0].value.send as ReturnType<typeof vi.fn>;
+    const calls = send.mock.calls.filter(([m]) => m.event === 'np');
+    return calls[calls.length - 1][0].payload as { name: string; art: string | null };
+  }
+
+  it('a playing file sends its name to listeners', async () => {
+    const sb = await goLiveWithFiles(['alpha', 'beta']);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'ALWAYS' }));
+    expect(lastNp(sb).name).toBe('alpha');
+  });
+
+  it('a paused file sends no track name to listeners', async () => {
+    const sb = await goLiveWithFiles(['alpha', 'beta']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+    await screen.findByRole('button', { name: 'Play' });
+    fireEvent.click(screen.getByRole('button', { name: 'ALWAYS' }));
+    expect(lastNp(sb)).toMatchObject({ name: '', art: null });
   });
 
   it('NEXT advances track by swapping src, not adding a second mixer source', async () => {
@@ -1466,6 +1491,42 @@ describe('GoLivePanel host console H2 deck features', () => {
     const line = await waitFor(() => within(rowFor('alpha')).getByTestId('row-actions'));
     expect(within(line).queryByRole('button', { name: 'Remove alpha from the set' })).not.toBeInTheDocument();
     expect(within(line).queryByRole('button', { name: 'Play alpha now' })).not.toBeInTheDocument();
+  });
+
+  async function goLiveWithInput() {
+    mockEnumerateDevices.mockReset();
+    mockEnumerateDevices
+      .mockResolvedValueOnce([{ kind: 'audioinput', deviceId: 'dev-1', label: '', groupId: '' }])
+      .mockResolvedValue([{ kind: 'audioinput', deviceId: 'dev-1', label: 'Built-in Microphone', groupId: '' }]);
+    (navigator.mediaDevices as unknown as { getUserMedia: unknown }).getUserMedia =
+      vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-input');
+    });
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    fireEvent.click(await screen.findByTestId('enable-audio-btn'));
+    await waitFor(() => screen.getByText('Built-in Microphone'));
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+    const mixer = vi.mocked(HostMixer).mock.results[vi.mocked(HostMixer).mock.results.length - 1].value;
+    await waitFor(() => expect(mixer.addAudioDevice).toHaveBeenCalled());
+    return mixer;
+  }
+
+  it('on air with the input connected, CH 1 shows the live input meter, and DISCONNECT removes it', async () => {
+    await goLiveWithInput();
+    expect(await screen.findByTestId('live-input-meter')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('toggle-input-btn'));
+    await waitFor(() => expect(screen.queryByTestId('live-input-meter')).not.toBeInTheDocument());
+  });
+
+  it('the live meter reads the reconnected source', async () => {
+    const mixer = await goLiveWithInput();
+    fireEvent.click(await screen.findByText('DISCONNECT INPUT'));
+    mixer.addAudioDevice.mockResolvedValueOnce('src-2');
+    fireEvent.click(await screen.findByText('CONNECT INPUT'));
+    await waitFor(() => expect(mixer.sourceLevel).toHaveBeenCalledWith('src-2'));
   });
 
   it('the phone Input volume buttons reach the device source', async () => {

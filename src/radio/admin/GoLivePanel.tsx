@@ -768,7 +768,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     nowPlayingChannelRef.current?.send({
       type: 'broadcast',
       event: 'np',
-      payload: { name: currentNameRef.current, art: artThumbRef.current, mode: npModeRef.current },
+      // A paused deck is not on air (the input may be), so listeners fall back to the show title.
+      payload: {
+        name: filePlayingRef.current ? currentNameRef.current : '',
+        art: filePlayingRef.current ? artThumbRef.current : null,
+        mode: npModeRef.current,
+      },
     });
   }
 
@@ -1339,6 +1344,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   >
                     {deviceConnected ? 'DISCONNECT INPUT' : 'CONNECT INPUT'}
                   </button>
+                )}
+                {isLive && deviceConnected && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">INPUT LEVEL</span>
+                    <LiveInputMeter getLevel={() => mixerRef.current?.sourceLevel(deviceSourceIdRef.current ?? '') ?? 0} />
+                  </div>
                 )}
                 {isLive && audioReady && (
                   <div role="group" aria-label="Input volume" className="md:hidden flex items-center gap-2">
@@ -2322,6 +2333,36 @@ function LevelMeter({ getAnalysis }: { getAnalysis: () => MixerAnalysis | null }
       aria-valuemax={100}
     >
       <SegmentMeter level={level} peakAt={peakRef.current} />
+    </div>
+  );
+}
+
+function LiveInputMeter({ getLevel }: { getLevel: () => number }) {
+  const [level, setLevel] = useState(0);
+  const getLevelRef = useRef(getLevel);
+  getLevelRef.current = getLevel;
+
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      setLevel(getLevelRef.current());
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <div
+      className="relative h-3 w-full p-[2px] bg-[#141518] border border-[#9A9DA5] rounded-[3px] overflow-hidden"
+      role="meter"
+      aria-label="Input level"
+      aria-valuenow={Math.round(level * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      data-testid="live-input-meter"
+    >
+      <SegmentMeter level={level} />
     </div>
   );
 }
