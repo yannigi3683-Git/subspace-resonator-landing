@@ -1599,6 +1599,11 @@ describe('GoLivePanel host console H2 deck features', () => {
     await waitFor(() => expect(screen.queryByTestId('live-input-meter')).not.toBeInTheDocument());
   });
 
+  it('on air the CH 1 device hint is gone (the device is already chosen; short laptops need the room)', async () => {
+    await goLiveWithInput();
+    expect(screen.queryByText(/Microphone, or a virtual device/)).not.toBeInTheDocument();
+  });
+
   it('the live meter reads the reconnected source', async () => {
     const mixer = await goLiveWithInput();
     fireEvent.click(await screen.findByText('DISCONNECT INPUT'));

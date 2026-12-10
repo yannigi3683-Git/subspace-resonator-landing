@@ -1303,9 +1303,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             ].join(' ')}
           >
             {/* LEFT: input channel, file channel, fader bay */}
-            <div className={`${deckFocus ? 'hidden' : 'flex'} order-2 lg:order-none flex-col gap-2.5 min-h-0 min-w-0`}>
+            <div className={`${deckFocus ? 'hidden' : 'flex'} order-2 lg:order-none flex-col gap-2.5 min-h-0 min-w-0 lg:overflow-y-auto`}>
               <Rack label="Channel 1" strip="#B08D57" tag="CH 1" title="AUDIO INPUT" className="shrink-0">
-                <p className={HINT}>Microphone, or a virtual device from Traktor / Rekordbox.</p>
+                {!isLive && <p className={HINT}>Microphone, or a virtual device from Traktor / Rekordbox.</p>}
                 {!audioReady ? (
                   <button
                     type="button"
