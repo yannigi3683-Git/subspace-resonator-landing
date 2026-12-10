@@ -61,3 +61,13 @@ context, including when the async open finishes after unmount.
   before `getUserMedia` resolves.
 - design-critic on all sizes for the new meter row. Owner check on the preview: a TEST broadcast,
   meter moves with Voicemeeter, guest phone shows the title once the file is paused.
+
+## Result (2026-12-10)
+
+Suite 77 files, 798 tests (791 before Task 2, 786 on H2). Failability shown on the starting code:
+the five `sourceLevel` tests failed with "sourceLevel is not a function"; "paused file sends no
+track name" failed with `name: 'alpha'`; both live-meter tests failed (no meter, `src-2` never read);
+"stops its capture and closes its context on GO LIVE" and "stopped when the audio engine fails"
+failed (stop never called). Two tests passed before their fix because the old code already behaved
+that way and stay as guards: "a playing file sends its name" and "a capture that resolves after the
+meter closed is stopped".
