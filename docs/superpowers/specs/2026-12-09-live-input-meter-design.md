@@ -78,3 +78,9 @@ hiding the lower fader travel. Fixed here: the CH 1 device hint ("Microphone, or
 device...") is not rendered on air (test "on air the CH 1 device hint is gone", RED first), and the
 left column scrolls on laptops (`lg:overflow-y-auto`, as the right column already did). Re-measured:
 column 498px of content in 442px, scrolled to the end its last panel ends at 513, footer at 534.
+
+**D2 confirmed (owner, 2026-12-10):** asked about mixing the end of a file into the input, the owner
+chose "track pause or stop" as the trigger. Rejected: hiding the name at FILE fader 0, below a low
+fader point, or when the input is louder than the file. With more tracks queued and AUTO-MIX on, a
+track that ends rolls into the next one, whose name then goes out; pause the deck after the
+hand-over to the input.
