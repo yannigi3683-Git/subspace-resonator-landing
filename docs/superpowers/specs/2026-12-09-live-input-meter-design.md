@@ -64,10 +64,17 @@ context, including when the async open finishes after unmount.
 
 ## Result (2026-12-10)
 
-Suite 77 files, 798 tests (791 before Task 2, 786 on H2). Failability shown on the starting code:
+Suite 77 files, 799 tests (791 before Task 2, 786 on H2). Failability shown on the starting code:
 the five `sourceLevel` tests failed with "sourceLevel is not a function"; "paused file sends no
 track name" failed with `name: 'alpha'`; both live-meter tests failed (no meter, `src-2` never read);
 "stops its capture and closes its context on GO LIVE" and "stopped when the audio engine fails"
 failed (stop never called). Two tests passed before their fix because the old code already behaved
 that way and stay as guards: "a playing file sends its name" and "a capture that resolves after the
 meter closed is stopped".
+
+design-critic (5 sizes): the meter's spacing and contrast pass. It found that at 1280x610 the left
+column already spilled about 38px under the ON AIR footer (since H2), and the meter made it 78px,
+hiding the lower fader travel. Fixed here: the CH 1 device hint ("Microphone, or a virtual
+device...") is not rendered on air (test "on air the CH 1 device hint is gone", RED first), and the
+left column scrolls on laptops (`lg:overflow-y-auto`, as the right column already did). Re-measured:
+column 498px of content in 442px, scrolled to the end its last panel ends at 513, footer at 534.
