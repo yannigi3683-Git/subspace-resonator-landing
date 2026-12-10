@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2, Minus, Plus } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2, Minus, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
@@ -86,7 +86,6 @@ const ACTBTN = 'inline-flex items-center justify-center min-h-[44px] min-w-[44px
 const INPUT = 'min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-2.5 bg-[#141518] border border-[#9A9DA5] text-[#F5F1E8] font-sans text-[14px] rounded-[5px] focus:outline-none focus:border-[#EDE5CF] disabled:opacity-50';
 const LABEL = 'font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]';
 const HINT = 'font-sans text-[12px] leading-[1.45] text-[#C2BDB1]';
-const PHONE_MORE = 'w-full min-h-[44px] px-2 text-left font-mono text-[11px] tracking-[0.06em] text-[#C2BDB1] bg-transparent border-b border-white/[0.06]';
 const SEGS = 'flex rounded-[5px] border border-[#9A9DA5] overflow-hidden';
 const segBtn = (on: boolean) =>
   `flex-1 min-h-[30px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] px-1.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap border-r border-[#9A9DA5] last:border-r-0 ${on ? 'bg-[#EDE5CF] text-[#17140E] font-bold shadow-[inset_0_-3px_0_#8F8466]' : 'bg-[#38393E] text-[#F5F1E8]'}`;
@@ -1636,9 +1635,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                         <ul aria-label="Playlist" className={`list-none m-0 p-0 ${deckFocus ? 'lg:[columns:4_340px] lg:[column-gap:24px] lg:[column-rule:1px_solid_rgba(142,133,116,.5)]' : ''}`}>
                           {phoneHiddenAbove > 0 && (
                             <li className="md:hidden">
-                              <button type="button" onClick={() => setPlaylistExpanded(true)} className={PHONE_MORE}>
-                                {phoneHiddenAbove} played above · tap to show all
-                              </button>
+                              <PhoneCountLine n={phoneHiddenAbove} what="played above" total={queue.length} up onClick={() => setPlaylistExpanded(true)} />
                             </li>
                           )}
                           {queue.map((t, i) => {
@@ -1765,9 +1762,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           })}
                           {phoneHiddenBelow > 0 && (
                             <li className="md:hidden">
-                              <button type="button" onClick={() => setPlaylistExpanded(true)} className={PHONE_MORE}>
-                                {phoneHiddenBelow} more below · tap to show all
-                              </button>
+                              <PhoneCountLine n={phoneHiddenBelow} what="more below" total={queue.length} onClick={() => setPlaylistExpanded(true)} />
                             </li>
                           )}
                         </ul>
@@ -2346,6 +2341,22 @@ function LevelMeter({ getAnalysis }: { getAnalysis: () => MixerAnalysis | null }
     >
       <SegmentMeter level={level} peakAt={peakRef.current} />
     </div>
+  );
+}
+
+function PhoneCountLine({ n, what, total, up, onClick }: { n: number; what: string; total: number; up?: boolean; onClick: () => void }) {
+  const Chev = up ? ChevronUp : ChevronDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${n} ${what}. Show all ${total} tracks`}
+      aria-expanded={false}
+      className="my-1.5 w-full min-h-[44px] flex items-center gap-2 px-2.5 text-left font-mono text-[11px] tracking-[0.06em] text-[#C2BDB1] bg-white/[0.04] border border-[#8E8574]/50 rounded-[5px]"
+    >
+      <span><span className="text-[#F4E2B8]">{n}</span> {what} · show all {total}</span>
+      <Chev className="ml-auto w-3.5 h-3.5 shrink-0 text-[#E8DFC8]" aria-hidden="true" />
+    </button>
   );
 }
 
