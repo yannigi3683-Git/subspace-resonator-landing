@@ -2250,15 +2250,27 @@ function PreviewMeter({ deviceId }: { deviceId: string }) {
     if (!deviceId || !navigator.mediaDevices?.getUserMedia) return;
     let cancelled = false;
     let raf = 0;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    // The effect's own cleanup releases what was opened: a cleanup returned from inside the async
+    // body is never called, which left a capture and an AudioContext open on every device change
+    // and every GO LIVE (Chrome caps AudioContexts).
+    const release = () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      ctx?.close().catch(() => {});
+      ctx = null;
+    };
 
     (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        const s = await navigator.mediaDevices.getUserMedia({
           audio: { deviceId: { exact: deviceId }, echoCancellation: false, autoGainControl: false, noiseSuppression: false },
         });
-        if (cancelled || !stream) { stream?.getTracks().forEach((t) => t.stop()); return; }
-        const ctx = new AudioContext();
-        const source = ctx.createMediaStreamSource(stream);
+        if (cancelled) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream = s;
+        ctx = new AudioContext();
+        const source = ctx.createMediaStreamSource(s);
         const analyser = ctx.createAnalyser();
         source.connect(analyser);
         const buf = new Float32Array(analyser.fftSize);
@@ -2271,13 +2283,12 @@ function PreviewMeter({ deviceId }: { deviceId: string }) {
           raf = requestAnimationFrame(tick);
         };
         raf = requestAnimationFrame(tick);
-        return () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
       } catch {
-        // getUserMedia blocked or unavailable - show flat bar
+        release(); // getUserMedia blocked or no audio engine - show a flat bar, keep nothing open
       }
     })();
 
-    return () => { cancelled = true; cancelAnimationFrame(raf); };
+    return () => { cancelled = true; cancelAnimationFrame(raf); release(); };
   }, [deviceId]);
 
   return (

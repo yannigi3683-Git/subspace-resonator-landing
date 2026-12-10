@@ -1514,6 +1514,84 @@ describe('GoLivePanel host console H2 deck features', () => {
     return mixer;
   }
 
+  // The pre-show INPUT LEVEL meter opens its own capture (echoCancellation: false) and AudioContext.
+  function installMeterCapture(opts: { deferred?: boolean; ctxThrows?: boolean } = {}) {
+    const stop = vi.fn();
+    const close = vi.fn().mockResolvedValue(undefined);
+    let resolveMeter: () => void = () => {};
+    const meterCalls: unknown[] = [];
+    (navigator.mediaDevices as unknown as { getUserMedia: unknown }).getUserMedia = vi.fn(
+      (c: { audio: unknown }) => {
+        const stream = { getTracks: () => [{ stop }] };
+        if (c.audio === true) return Promise.resolve({ getTracks: () => [{ stop: vi.fn() }] });
+        meterCalls.push(c);
+        if (!opts.deferred) return Promise.resolve(stream);
+        return new Promise((r) => { resolveMeter = () => r(stream); });
+      },
+    );
+    vi.stubGlobal('AudioContext', vi.fn(function () {
+      if (opts.ctxThrows) throw new Error('no audio engine');
+      return {
+        createMediaStreamSource: () => ({ connect: vi.fn() }),
+        createAnalyser: () => ({ fftSize: 2048, getFloatTimeDomainData: vi.fn() }),
+        close,
+      };
+    }));
+    return { stop, close, meterCalls, resolveMeter: () => resolveMeter() };
+  }
+
+  async function enableAudioThenGoLive(onEnabled?: () => Promise<void>) {
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-meter');
+    });
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    fireEvent.click(await screen.findByTestId('enable-audio-btn'));
+    await waitFor(() => screen.getByText('Virtual Cable In'));
+    await onEnabled?.();
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+  }
+
+  it('the pre-show meter stops its capture and closes its context on GO LIVE', async () => {
+    const cap = installMeterCapture();
+    try {
+      await enableAudioThenGoLive(async () => {
+        await waitFor(() => expect(cap.meterCalls.length).toBeGreaterThan(0));
+        await act(async () => { await Promise.resolve(); });
+      });
+      await waitFor(() => expect(cap.stop).toHaveBeenCalled());
+      expect(cap.close).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a capture that resolves after the meter closed is stopped', async () => {
+    const cap = installMeterCapture({ deferred: true });
+    try {
+      await enableAudioThenGoLive(async () => {
+        await waitFor(() => expect(cap.meterCalls.length).toBeGreaterThan(0));
+      });
+      await act(async () => { cap.resolveMeter(); await Promise.resolve(); await Promise.resolve(); });
+      expect(cap.stop).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a capture is stopped when the audio engine fails to start', async () => {
+    const cap = installMeterCapture({ ctxThrows: true });
+    try {
+      render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+      fireEvent.click(await screen.findByTestId('enable-audio-btn'));
+      await waitFor(() => expect(cap.meterCalls.length).toBeGreaterThan(0));
+      await waitFor(() => expect(cap.stop).toHaveBeenCalled());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('on air with the input connected, CH 1 shows the live input meter, and DISCONNECT removes it', async () => {
     await goLiveWithInput();
     expect(await screen.findByTestId('live-input-meter')).toBeInTheDocument();
