@@ -34,6 +34,7 @@ const loadedTrackIds = new WeakMap<HTMLAudioElement, string>();
 // Smoothing for a FILE fader move made while a crossfade is running: short enough to feel
 // immediate, long enough not to click.
 const FADER_RETARGET_SEC = 0.3;
+const PHONE_DECK_ROWS = 7;
 
 function loadInto(el: HTMLAudioElement, track: DeckTrack) {
   el.src = track.url;
@@ -85,6 +86,7 @@ const ACTBTN = 'inline-flex items-center justify-center min-h-[44px] min-w-[44px
 const INPUT = 'min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-2.5 bg-[#141518] border border-[#9A9DA5] text-[#F5F1E8] font-sans text-[14px] rounded-[5px] focus:outline-none focus:border-[#EDE5CF] disabled:opacity-50';
 const LABEL = 'font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]';
 const HINT = 'font-sans text-[12px] leading-[1.45] text-[#C2BDB1]';
+const PHONE_MORE = 'w-full min-h-[44px] px-2 text-left font-mono text-[11px] tracking-[0.06em] text-[#C2BDB1] bg-transparent border-b border-white/[0.06]';
 const SEGS = 'flex rounded-[5px] border border-[#9A9DA5] overflow-hidden';
 const segBtn = (on: boolean) =>
   `flex-1 min-h-[30px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] px-1.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap border-r border-[#9A9DA5] last:border-r-0 ${on ? 'bg-[#EDE5CF] text-[#17140E] font-bold shadow-[inset_0_-3px_0_#8F8466]' : 'bg-[#38393E] text-[#F5F1E8]'}`;
@@ -1199,6 +1201,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const activeCeiling = autoPilot ? QUALITY_PRESETS.hq : QUALITY_PRESETS[quality];
   const isLive = status === 'live';
   const deckFocus = playlistExpanded && queue.length > 0;
+  // Phones: the list is one page scroll, so collapsed it shows the playing track and the next few
+  // (what the host acts on) and counts the rest. Hidden by CSS below md only; EXPAND shows all.
+  const phoneFrom = Math.max(curIdx, 0);
+  const phoneRowHidden = (i: number, id: string) => !deckFocus && id !== selectedId && (i < phoneFrom || i >= phoneFrom + PHONE_DECK_ROWS);
+  const phoneHiddenAbove = queue.filter((t, i) => i < phoneFrom && phoneRowHidden(i, t.id)).length;
+  const phoneHiddenBelow = queue.filter((t, i) => i >= phoneFrom && phoneRowHidden(i, t.id)).length;
 
   const lampKind: LampKind = isLive ? 'live' : isBusy ? 'busy' : status === 'error' ? 'err' : orphanedLive ? 'orphan' : 'off';
   const lampText = isLive ? 'ON AIR' : status === 'starting' ? 'CONNECTING…' : status === 'ending' ? 'ENDING…' : 'OFF AIR';
@@ -1626,6 +1634,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           <span className="w-[26px] shrink-0 [@media(pointer:coarse)]:hidden" />
                         </div>
                         <ul aria-label="Playlist" className={`list-none m-0 p-0 ${deckFocus ? 'lg:[columns:4_340px] lg:[column-gap:24px] lg:[column-rule:1px_solid_rgba(142,133,116,.5)]' : ''}`}>
+                          {phoneHiddenAbove > 0 && (
+                            <li className="md:hidden">
+                              <button type="button" onClick={() => setPlaylistExpanded(true)} className={PHONE_MORE}>
+                                {phoneHiddenAbove} played above · tap to show all
+                              </button>
+                            </li>
+                          )}
                           {queue.map((t, i) => {
                             const isCurrent = t.id === currentTrackId;
                             const played = curIdx >= 0 && i < curIdx;
@@ -1648,6 +1663,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                 }}
                                 onDragEnd={() => { dragSrcIdx.current = null; setDragOverIdx(null); }}
                                 className={[
+                                  phoneRowHidden(i, t.id) ? 'max-md:hidden' : '',
                                   'group relative break-inside-avoid flex items-center gap-1.5 h-[30px] max-md:h-auto max-md:min-h-[30px] max-md:flex-wrap [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-[44px] pl-1 pr-0.5 border-b border-white/[0.06] min-w-0',
                                   isCurrent ? 'bg-[#46474C] rounded-[5px]' : '',
                                   selected ? 'bg-[#A8D8EA]/[0.10] shadow-[inset_2px_0_0_#A8D8EA]' : '',
@@ -1747,6 +1763,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                               </li>
                             );
                           })}
+                          {phoneHiddenBelow > 0 && (
+                            <li className="md:hidden">
+                              <button type="button" onClick={() => setPlaylistExpanded(true)} className={PHONE_MORE}>
+                                {phoneHiddenBelow} more below · tap to show all
+                              </button>
+                            </li>
+                          )}
                         </ul>
                       </div>
 
