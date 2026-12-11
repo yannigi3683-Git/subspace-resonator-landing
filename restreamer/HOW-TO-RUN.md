@@ -63,24 +63,48 @@ The backup laptop's `C:\restreamer\src` folder must match the main PC. When a re
    ```
    C:\Users\yanni\Documents\Subspace Resonator landing page\restreamer\src
    ```
-2. On the backup laptop, rename the old folder so you have a backup:
+   It must be the `src` **inside `restreamer`**. The project folder has a second `src` one level up,
+   which is the website, not the restreamer. Copying that one fills the laptop with website files
+   (`lib`, `radio`, `test-setup.ts`) and `npm test` fails with "Cannot find package 'vitest'".
+2. On the backup laptop, move the old folder **out of `C:\restreamer`** so you keep a backup:
    - Open `C:\restreamer` in File Explorer
-   - Right-click the `src` folder, Rename, call it `src-backup-YYYYMMDD`
+   - Drag the `src` folder to the Desktop, then rename it there to `src-backup-YYYYMMDD`
+   - Do **not** leave the backup inside `C:\restreamer`. `npm test` runs the tests of every folder
+     in there, so an old copy gets tested too: every test shows up twice and the old one can fail.
 3. Paste the new `src` folder from the USB stick into `C:\restreamer`.
-4. Open PowerShell (press Start, type `PowerShell`, press Enter) and run these two commands — the first one moves into the right folder, the second runs the tests:
+4. Open PowerShell (press Start, type `PowerShell`, press Enter) and run these two commands. The first one moves into the right folder, the second runs the tests:
    ```
    cd C:\restreamer
    npm test
    ```
-   All tests must pass before you use it for a real show.
+   Look at the last lines. `fail` must be `0`, and `tests` must be the same number the main PC
+   shows when you run `npm test` in its `restreamer` folder (59 on 2026-12-01). A smaller number
+   means an older copy was pasted; a bigger one means something extra is inside `C:\restreamer`.
 5. Then run this (still from `C:\restreamer`):
    ```
    node --env-file=.env src/index.mjs
    ```
    Wait for `restreamer watching station (sink: r2)`, then press Ctrl+C. That confirms the keys and connectivity are still working.
-> **Current state (2026-12-01):** the backup laptop has the 2026-11-29 code. The fix that retries a
-> start with no audio (`src/playable.mjs`) is newer: copy the new `src` folder over (steps 1-5 above)
-> before the next show on the laptop.
+   It does **not** prove the deep buffer works: ffmpeg is only started at GO LIVE, so a wrong
+   ffmpeg setting still passes this step.
+6. Do a short private GO LIVE with **only** the laptop's restreamer running (close the main PC's
+   window first). Within about 30 seconds the laptop's window must show `streamUrl published`
+   with no crash. Then END BROADCAST. This is the only step that proves the laptop is ready.
+
+**Never copy `.env` from the main PC to the laptop.** On the laptop the line must stay exactly
+`FFMPEG_PATH=` (empty), so ffmpeg is found by itself. The main PC's file points at
+`C:/Users/yanni/...`, a folder that does not exist on the laptop (its Windows user is `yannig`).
+With that line, every GO LIVE crashes the restreamer every few seconds with
+`spawn ... ffmpeg.exe ENOENT`, and listeners get no deep buffer. If you see that error, empty the
+line, save, and restart the restreamer window (it only reads `.env` when it starts).
+
+> **Current state (2026-12-01):** the backup laptop is up to date with master `fc3b21a`, including
+> the fix that retries a start with no audio (`src/playable.mjs`). `npm test`: 59 tests, 0 failed,
+> same as the main PC. Boot check passed. Its `.env` ffmpeg line had been changed to the main PC's
+> path and crashed every GO LIVE; emptied again, and a private GO LIVE then passed
+> (`streamUrl published` 9 seconds in, no crash). The laptop runs ffmpeg 9.0.1, the main PC 8.x.
+> Old backups now live on the laptop's Desktop, not inside `C:\restreamer`. Listener side reported
+> fine by the owner the same day (deep buffer heard on a phone). Not yet used in a public show.
 
 ### One important limit when broadcasting from the backup laptop
 
