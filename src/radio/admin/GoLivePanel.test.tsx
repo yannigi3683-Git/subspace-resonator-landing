@@ -1516,6 +1516,21 @@ describe('GoLivePanel host console H2 deck features', () => {
     expect(screen.getByTestId('set-line')).toHaveTextContent('IF YOU GO LIVE NOW');
   });
 
+  it('FADE goes down to 0 (gapless) and the set line says so', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((f) => (f as File).name);
+    durationByName['one.mp3'] = 600;
+    durationByName['two.mp3'] = 300;
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    await waitFor(() => screen.getByTestId('go-live-panel'));
+    setFiles(['one', 'two']);
+    const fade = await screen.findByLabelText('Crossfade seconds');
+    expect(fade).toHaveAttribute('min', '0');
+    fireEvent.change(fade, { target: { value: '0' } });
+    // no overlap at 0: 600 + 300 s
+    await waitFor(() => expect(screen.getByTestId('set-line')).toHaveTextContent('2 TRACKS · 15:00 GAPLESS · ENDS ~'));
+    expect(screen.getByTestId('set-line')).not.toHaveTextContent('0s FADES');
+  });
+
   it('files dropped from the desktop join the deck; a playlist row drag adds nothing', async () => {
     render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
     await waitFor(() => screen.getByTestId('go-live-panel'));

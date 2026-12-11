@@ -106,7 +106,7 @@ const LAMP: Record<LampKind, string> = {
 const WOOD = 'linear-gradient(90deg,#3B2414,#5A3A22 18%,#4A2E1A 50%,#5E3D24 82%,#3B2414)';
 const GRAIN = 'repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)';
 const GAIN_SCALE = [{ t: '+6' }, { t: '0', hot: true }, { t: '-∞' }] as const;
-const FADE_SCALE = [{ t: '30s' }, { t: '15s' }, { t: '1s' }] as const;
+const FADE_SCALE = [{ t: '30s' }, { t: '15s' }, { t: '0s' }] as const;
 
 interface AudioDevice {
   deviceId: string;
@@ -337,7 +337,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             const [hhmm, plus] = t.split('+');
             return `ENDS ~${hhmm}${plus ? ` (+${plus} DAY)` : ''}`;
           })();
-    const fades = autoMix && queue.length > 1 ? ` WITH ${crossfadeSec}s FADES` : '';
+    const fades = autoMix && queue.length > 1 ? (crossfadeSec === 0 ? ' GAPLESS' : ` WITH ${crossfadeSec}s FADES`) : '';
     const togo = setTimes.toGoSec === null ? '' : ` · ${formatSetClock(setTimes.toGoSec)}${deckOnAir ? ' TO GO' : ''}${fades}`;
     if (deckOnAir) return `${setTimes.left} LEFT AFTER THIS${togo} · ${end}`;
     const when = setTimes.endAt === null ? '' : status === 'live' ? ' IF THE DECK STARTS NOW' : ' IF YOU GO LIVE NOW';
@@ -1426,7 +1426,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       <Fader
                         name="FADE"
                         label="Crossfade seconds"
-                        min={1} max={30} step={1}
+                        min={0} max={30} step={1}
                         value={crossfadeSec}
                         scale={FADE_SCALE}
                         amber
@@ -1952,7 +1952,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 <span className={HINT}>
                   {defaultsDirty
                     ? 'Save current values as the default for future broadcasts.'
-                    : `Default: ${savedPrefs.bufferSec.toFixed(1)}s buffer, ${savedPrefs.crossfadeSec}s fade.`}
+                    : `Default: ${savedPrefs.bufferSec.toFixed(1)}s buffer, ${savedPrefs.crossfadeSec === 0 ? 'gapless' : `${savedPrefs.crossfadeSec}s fade`}.`}
                 </span>
               </div>
             </Rack>
