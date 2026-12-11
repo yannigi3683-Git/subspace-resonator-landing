@@ -1389,6 +1389,74 @@ describe('GoLivePanel host console H2 deck features', () => {
     expect(screen.getByText('CLEAR PLAYED')).toBeDisabled();
   });
 
+  describe('the info card follows the air', () => {
+    const list = () => within(screen.getByLabelText('Playlist'));
+    const pick = (n: string) => fireEvent.click(list().getByText(n));
+    const nameBtn = (n: string) => within(rowFor(n)).getByText(n).closest('button')!;
+    const card = () => within(screen.getByLabelText('Track info'));
+
+    it('a track change clears the pick: the card returns to ON AIR and the action line closes', async () => {
+      await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+      pick('gamma');
+      await waitFor(() => expect(card().getByText('SELECTED')).toBeInTheDocument());
+      expect(within(rowFor('gamma')).getByTestId('row-actions')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('Next track'));
+      await waitFor(() => expect(card().getByText('ON AIR')).toBeInTheDocument());
+      expect(card().getByTitle('beta')).toBeInTheDocument();
+      expect(screen.queryByTestId('row-actions')).not.toBeInTheDocument();
+      expect(nameBtn('gamma')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('with no track change the pick stays', async () => {
+      await goLiveWithFiles(['alpha', 'beta', 'gamma']);
+      pick('gamma');
+      await waitFor(() => expect(card().getByText('SELECTED')).toBeInTheDocument());
+      expect(nameBtn('gamma')).toHaveAttribute('aria-pressed', 'true');
+      expect(within(rowFor('gamma')).getByTestId('row-actions')).toBeInTheDocument();
+    });
+
+    it('playing the picked row from its number clears the pick too', async () => {
+      await goLiveWithFiles(['alpha', 'beta', 'gamma']);
+      pick('beta');
+      await waitFor(() => screen.getByTestId('row-actions'));
+      fireEvent.click(list().getByLabelText('Play beta'));
+      await waitFor(() => expect(list().getByLabelText('Play beta')).toHaveAttribute('aria-current', 'true'));
+      expect(nameBtn('beta')).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByTestId('row-actions')).not.toBeInTheDocument();
+    });
+
+    it('a track ending on its own returns the card to ON AIR (the reported case)', async () => {
+      await goLiveWithFiles(['alpha', 'beta', 'gamma']);
+      pick('gamma');
+      await waitFor(() => expect(card().getByText('SELECTED')).toBeInTheDocument());
+
+      act(() => { lastAudio().onended?.(); });
+      await waitFor(() => expect(card().getByText('ON AIR')).toBeInTheDocument());
+      expect(card().getByTitle('beta')).toBeInTheDocument();
+      expect(nameBtn('gamma')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('a row picked before GO LIVE is cleared when the first track starts', async () => {
+      mockPublisherConnect.mockImplementation(async () => {
+        await Promise.resolve();
+        publisherCallbacksRef.current?.onSessionReady('cf-h2');
+      });
+      render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+      await waitFor(() => screen.getByTestId('go-live-panel'));
+      setFiles(['alpha', 'beta', 'gamma']);
+      await waitFor(() => list().getByText('alpha'));
+      pick('gamma');
+      await waitFor(() => expect(nameBtn('gamma')).toHaveAttribute('aria-pressed', 'true'));
+
+      fireEvent.click(screen.getByTestId('go-live-btn'));
+      await waitFor(() => screen.getByTestId('end-btn'));
+      await waitFor(() => expect(card().getByText('ON AIR')).toBeInTheDocument());
+      expect(card().getByTitle('alpha')).toBeInTheDocument();
+      expect(nameBtn('gamma')).toHaveAttribute('aria-pressed', 'false');
+    });
+  });
+
   describe('phone window on a long deck', () => {
     const names = Array.from({ length: 12 }, (_, i) => `t${String(i).padStart(2, '0')}`);
     const phoneHidden = (n: string) => rowFor(n).className.includes('max-md:hidden');

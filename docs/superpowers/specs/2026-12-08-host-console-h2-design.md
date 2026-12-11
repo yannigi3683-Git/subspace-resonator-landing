@@ -103,7 +103,7 @@ row's details. Now the `#` cell is the play button (number, turning into a play 
 hover; on touch, see D10: no row play button, PLAY NOW is in the action line) and the name toggles a selection: a light-blue ring, and
 the info card shows that track under `SELECTED` with its own tags and art (one metadata parse per
 selection, on the host only, nothing sent to listeners). Clicking the name again returns the card
-to the track on air.
+to the track on air, and so does any change of the track on air (D12).
 
 **D9. SHUFFLE mid-set mixes only what comes after the track on air (owner, preview test
 2026-12-09).** The old shuffle mixed the whole list and could park the playing track last, so
@@ -187,6 +187,27 @@ rows against 7 plus the two count lines; same shape at 360x690 and at a 683x657 
 unchanged at 31 rows.
 
 D11 not done (design-critic NICE items): a COLLAPSE line at the bottom of the expanded list (COLLAPSE stays in the deck header), and centring the playing row on first view at 360 px, where the list begins below the first screen.
+
+**D12. The info card follows the air (owner report, "Follow the air", red-teamed 2026-12-11).** A
+pick used to outlive the track on air: select a song, let the show move on, and the card kept
+showing SELECTED with its action line open until the host tapped the name again. Now a change of
+the on-air track to a different, real track clears the pick, so the card returns to ON AIR for the
+new track. Mechanism: a render-phase state adjustment in `GoLivePanel.tsx` (`seenTrackId` against
+`currentTrackId`), not an effect, because an effect runs after paint and would show one stale
+frame on every automatic change. It clears in any status (a row picked before GO LIVE is cleared
+when the first track starts) and on every route that moves the air: NEXT, PREV, jump, PLAY NOW,
+the row number, a track ending by itself, and the end of a crossfade (the card switches when the
+row highlight and ON AIR do, 12 s after the fade starts). It does not clear when the on-air id goes
+to empty (REMOVE ALL, END BROADCAST) or stays the same (REPEAT on a one-track deck, an aborted
+fade), because the air did not move to anything.
+
+Accepted, not built: a pick made during a crossfade is cleared when the fade ends (no grace
+period; re-tapping costs one touch); focus is not restored when the phone action line closes (same
+as after PLAY NOW or SHUFFLE today); removing the selected track leaves a dangling id, which is
+harmless; the card briefly flickering on a track change (`refreshArtwork`) is older than this.
+Nothing here touches audio. Checks: five tests under "the info card follows the air". Failability:
+with the fix deleted four of them go red, and with a clear on every render the guard
+"with no track change the pick stays" goes red.
 
 ## Accessibility
 

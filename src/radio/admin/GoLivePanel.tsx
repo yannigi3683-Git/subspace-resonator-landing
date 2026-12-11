@@ -139,6 +139,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // A row picked to read its details. Selecting never touches playback; the row's number plays.
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selMeta, setSelMeta] = useState<{ id: string; tags: TrackTags; art: string | null } | null>(null);
+  // A pick only lasts while the air stays on the same track. Adjusting state during render (not in an
+  // effect) clears it before paint, so no frame shows a stale SELECTED. Changes to '' (REMOVE ALL, END) keep it.
+  const [seenTrackId, setSeenTrackId] = useState(currentTrackId);
+  if (seenTrackId !== currentTrackId) {
+    setSeenTrackId(currentTrackId);
+    if (currentTrackId) setSelectedId(null);
+  }
   const [dropActive, setDropActive] = useState(false);
   // Re-renders the estimated times while the deck is idle (position updates drive it when live).
   const [, setClockTick] = useState(0);
