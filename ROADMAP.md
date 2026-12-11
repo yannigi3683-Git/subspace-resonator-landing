@@ -19,8 +19,8 @@ cannot make:
 4. **Phone window on the 31-track folder.** Collapsed list shows the playing track plus six.
    Not tested on a real phone, by decision 2026-12-11 (not critical): it behaved well in a narrow
    desktop Chrome window, which uses the same layout.
-5. **Info card follows the air (D12).** Select a song, let the track change, confirm the card
-   returns to ON AIR.
+5. ~~**Info card follows the air (D12).** Select a song, let the track change, confirm the card
+   returns to ON AIR.~~ Confirmed working by the owner, 2026-12-11.
 
 Why first: everything below builds on this console, and several days of work sit on two unmerged branches, visible to nobody else.
 
