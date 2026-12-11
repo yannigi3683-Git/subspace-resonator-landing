@@ -6,10 +6,10 @@ lives in `CLAUDE.md`, the specs under `docs/superpowers/specs/` and the git hist
 This file was created on 2026-12-11. Releases before it are summarised from `CLAUDE.md`, one line
 each; the exact commits are in git.
 
-## Not released yet (on `feat/host-console-h2` and `feat/live-input-meter`, waiting for the owner's "merge")
+## Released 2026-12-11 (PRs #67 and #68, live on subspaceresonator.com)
 
-Merge order: `feat/host-console-h2` first, then `feat/live-input-meter` (it already contains H2).
-Tests on the newest branch: 77 files, 808 tests, all passing. Nothing here touches the audio
+H2 merged first, then the live input meter branch. Owner tested both on the preview before saying merge.
+Tests: 77 files, 814 passing. Nothing here touches the audio
 transport; it is all host-side screen work.
 
 ### Host console, new look and fits every screen (H2)
