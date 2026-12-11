@@ -6,6 +6,18 @@ lives in `CLAUDE.md`, the specs under `docs/superpowers/specs/` and the git hist
 This file was created on 2026-12-11. Releases before it are summarised from `CLAUDE.md`, one line
 each; the exact commits are in git.
 
+## Preview 2026-12-12 (`feat/fade-zero-gapless`, not on production yet)
+
+### FADE can be 0 for premixed compilations
+- The FADE fader now goes down to **0s** (it stopped at 1s). At 0 the end of one file runs straight into the next
+  with no fade and no overlap, so tracks that are already mixed into each other stay mixed. The set line reads
+  `GAPLESS`.
+- If the next file is not loaded in time, it falls back to a plain cut, never silence. Skipping, pausing or seeking
+  in the last 2 seconds cancels the hand-over cleanly.
+- Measured: today's plain cut leaves 6-29 ms of silence; gapless leaves none, with a few ms of overlap
+  (rarely 100-250 ms). Other fades (1-30 s) are unchanged.
+- Tests: 77 files, 828 passing.
+
 ## Released 2026-12-11 (PRs #67 and #68, live on subspaceresonator.com)
 
 H2 merged first, then the live input meter branch. Owner tested both on the preview before saying merge.

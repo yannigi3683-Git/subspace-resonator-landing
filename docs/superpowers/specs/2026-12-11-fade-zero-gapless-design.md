@@ -33,10 +33,19 @@ So the existing hard cut leaves ~25 ms of silence; a preloaded, pre-timed start 
 ## Accepted limits
 - The 15 ms lead and 50 ms settle are measured constants on this PC; other machines' `play()` start-up time
   may differ by a few ms. They are named constants for easy tuning after a listen on the host machine.
-- `timeupdate` fires about every 250 ms, so the timer is aimed from the latest `currentTime` and re-read is not
-  attempted. Measured 0 ms gap with that method.
-- Not changed, found while reading and reported separately: the very first crossfade of a session starts the
-  incoming deck at gain 1 (`mountSource`) instead of 0, so it is not faded in. Gapless sets the gain itself.
+- `timeupdate` fires about every 250 ms and the start timer is aimed from its `currentTime`. A two-step version
+  (re-read the clock 150 ms before the end) was measured and was no better, so the simple one stays.
+- Not changed, found by reading the code and NOT measured: `mountSource` starts every new deck at gain 1, so the
+  very first normal crossfade of a session ramps the incoming deck 1 to FILE gain (no fade-in). Gapless sets the
+  gain itself. Logged in ROADMAP.
+
+## Results (real Chrome 158, 256-sample recorder blocks = 5.8 ms; `qa/2026-12-11-fade-zero-gapless-probe.cjs`)
+- Hard cut (swap on `ended`): gap 6-29 ms, varies with machine load. 16 runs.
+- Gapless, 86 runs (46 single-step, 40 two-step, in four batches): **gap 0 ms in every run except
+  two of 5.8 ms (one block) in the first batch**; overlap typically 6-17 ms (the 15 ms lead), with 3 outliers
+  of 104, 226 and 244 ms (3 in 86). Cause of the outliers not identified. They are a brief blend of two
+  premixed tracks, not silence.
+- Timer start: every gapless run started the next track by the timer; none fell back.
 
 ## Tests
 Pure: window, clamp, delay. Panel (fake timers): preload without play, play at the delay with the FILE gain,
