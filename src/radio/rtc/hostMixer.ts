@@ -28,7 +28,7 @@ export class HostMixer {
 
   private sources = new Map<
     string,
-    { node: AudioNode; gain: GainNode; stream?: MediaStream }
+    { node: AudioNode; gain: GainNode; stream?: MediaStream; tap?: AnalyserNode; tapBuf?: Float32Array<ArrayBuffer> }
   >();
   private sourceEntries: SourceEntry[] = [];
   private idCounter = 0;
@@ -87,7 +87,13 @@ export class HostMixer {
   setGain(id: string, value: number): void {
     const entry = this.sources.get(id);
     if (!entry) return;
-    entry.gain.gain.value = Math.max(0, Math.min(2, value));
+    const param = entry.gain.gain;
+    // `.value =` alone does not remove a ramp rampGain already scheduled: the ramp resumes from the
+    // new value and still lands on its old target, silencing the deck when the fade would have ended.
+    if (typeof param.cancelScheduledValues === 'function') {
+      param.cancelScheduledValues(this.ctx?.currentTime ?? 0);
+    }
+    param.value = Math.max(0, Math.min(2, value));
     const se = this.sourceEntries.find((e) => e.id === id);
     if (se) se.gain = value;
   }
@@ -115,6 +121,7 @@ export class HostMixer {
   removeSource(id: string): void {
     const entry = this.sources.get(id);
     if (!entry) return;
+    entry.tap?.disconnect();
     entry.gain.disconnect();
     entry.node.disconnect();
     if (entry.stream) {
@@ -139,6 +146,23 @@ export class HostMixer {
         return data;
       },
     };
+  }
+
+  // Post-gain RMS of one source, 0..1, scaled like the pre-show meter. The analyser is a dead-end
+  // tap off the source's gain node: it connects to nothing, so it cannot change the mix.
+  sourceLevel(id: string): number {
+    const entry = this.sources.get(id);
+    if (!entry || !this.ctx) return 0;
+    if (!entry.tap) {
+      entry.tap = this.ctx.createAnalyser();
+      entry.tapBuf = new Float32Array(entry.tap.fftSize);
+      entry.gain.connect(entry.tap);
+    }
+    const buf = entry.tapBuf!;
+    entry.tap.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    return Math.min(1, Math.sqrt(sum / buf.length) * 2.5);
   }
 
   get entries(): readonly SourceEntry[] {

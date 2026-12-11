@@ -244,4 +244,141 @@ describe('HostMixer', () => {
     mixer.stop();
     expect(mixer.entries).toHaveLength(0);
   });
+
+  // --- sourceLevel: read-only per-source tap ---
+
+  async function startWithTappedFile() {
+    await mixer.start();
+    const srcGain = makeGainNode();
+    const tap = makeAnalyserNode();
+    ctxMock.createGain.mockReturnValueOnce(srcGain);
+    ctxMock.createAnalyser.mockReturnValueOnce(tap);
+    tap.getFloatTimeDomainData.mockImplementation((buf: Float32Array) => buf.fill(0.2));
+    const id = mixer.addFileElement({} as HTMLAudioElement);
+    return { id, srcGain, tap };
+  }
+
+  it('sourceLevel returns 0 for an unknown id', async () => {
+    await mixer.start();
+    expect(mixer.sourceLevel('nope')).toBe(0);
+  });
+
+  it("sourceLevel reads the source's post-gain signal through a tap that goes nowhere", async () => {
+    const { id, srcGain, tap } = await startWithTappedFile();
+    expect(mixer.sourceLevel(id)).toBeCloseTo(0.5);
+    expect(srcGain.connect).toHaveBeenCalledWith(tap);
+    expect(tap.connect).not.toHaveBeenCalled();
+  });
+
+  it('sourceLevel creates the tap once', async () => {
+    const { id } = await startWithTappedFile();
+    mixer.sourceLevel(id);
+    mixer.sourceLevel(id);
+    expect(ctxMock.createAnalyser).toHaveBeenCalledTimes(2);
+  });
+
+  it('removeSource disconnects the tap and the level drops to 0', async () => {
+    const { id, tap } = await startWithTappedFile();
+    mixer.sourceLevel(id);
+    mixer.removeSource(id);
+    expect(tap.disconnect).toHaveBeenCalled();
+    expect(mixer.sourceLevel(id)).toBe(0);
+  });
+
+  it('sourceLevel returns 0 after stop()', async () => {
+    const { id } = await startWithTappedFile();
+    mixer.stop();
+    expect(mixer.sourceLevel(id)).toBe(0);
+  });
+});
+
+// ---- setGain must supersede a pending ramp (2026-12-11) ----
+// Real Chrome (158, measured with OfflineAudioContext): `param.value = v` is setValueAtTime(v, now),
+// which does NOT remove a linearRampToValueAtTime already scheduled by rampGain, so the ramp carries
+// on from v to its original target at its original end time. abortCrossfade relied on setGain to
+// cancel a fade, so the new track played, then faded to silence when the old fade would have ended.
+// This stand-in keeps that behaviour: a ramp survives `.value =` and is removed only by
+// cancelScheduledValues, which is what the plain recording mock above cannot show.
+
+type GainEvent = { kind: 'set' | 'ramp'; t: number; v: number };
+
+function makeTimelineParam(ctx: { currentTime: number }, initial = 1) {
+  let events: GainEvent[] = [];
+  const param = {
+    get value() { return param.valueAt(ctx.currentTime); },
+    set value(v: number) { events.push({ kind: 'set', t: ctx.currentTime, v }); },
+    cancelScheduledValues: (t: number) => { events = events.filter((e) => e.t < t); },
+    setValueAtTime: (v: number, t: number) => { events.push({ kind: 'set', t, v }); },
+    linearRampToValueAtTime: (v: number, t: number) => { events.push({ kind: 'ramp', t, v }); },
+    valueAt(t: number): number {
+      const sorted = [...events].sort((a, b) => a.t - b.t);
+      const prev = [...sorted].reverse().find((e) => e.t <= t);
+      const next = sorted.find((e) => e.t > t);
+      const from = prev ?? { t: 0, v: initial };
+      if (next?.kind === 'ramp') return from.v + ((next.v - from.v) * (t - from.t)) / (next.t - from.t);
+      return from.v;
+    },
+  };
+  return param;
+}
+
+describe('HostMixer.setGain supersedes a pending ramp', () => {
+  function build() {
+    const ctx = makeAudioContextMock();
+    const params: ReturnType<typeof makeTimelineParam>[] = [];
+    let first = true;
+    ctx.createGain.mockImplementation(() => {
+      if (first) { first = false; return ctx._gainNode; } // master
+      const param = makeTimelineParam(ctx);
+      params.push(param);
+      return { ...makeNode(), gain: param };
+    });
+    const mixer = new HostMixer(() => ctx as unknown as AudioContext);
+    return { ctx, mixer, params };
+  }
+
+  it('an outgoing deck put back to full stays at full after the old fade-out would have ended', async () => {
+    const { ctx, mixer, params } = build();
+    await mixer.start();
+    const out = mixer.addFileElement({} as HTMLAudioElement);
+    mixer.rampGain(out, 0, 12); // crossfade starts at t=0
+    ctx.currentTime = 4;
+    mixer.setGain(out, 1); // the host presses play on another track: abortCrossfade
+    expect(params[0].valueAt(4)).toBe(1);
+    expect(params[0].valueAt(12)).toBe(1); // 0 before the fix: the track went silent
+    expect(params[0].valueAt(20)).toBe(1);
+  });
+
+  it('an incoming deck put back to 0 stays at 0, so the next crossfade fades it in', async () => {
+    const { ctx, mixer, params } = build();
+    await mixer.start();
+    const alt = mixer.addFileElement({} as HTMLAudioElement);
+    mixer.setGain(alt, 0);
+    mixer.rampGain(alt, 1, 12);
+    ctx.currentTime = 4;
+    mixer.setGain(alt, 0);
+    expect(params[0].valueAt(12)).toBe(0); // 1 before the fix: the next fade started at full volume
+    expect(params[0].valueAt(20)).toBe(0);
+  });
+
+  it('cancels from the current time, not from zero', async () => {
+    const { mixer, params } = build();
+    await mixer.start();
+    const id = mixer.addFileElement({} as HTMLAudioElement);
+    const spy = vi.spyOn(params[0], 'cancelScheduledValues');
+    mixer.setGain(id, 0.5);
+    expect(spy).toHaveBeenCalledWith(0);
+  });
+
+  it('still sets the value when the param has no cancelScheduledValues', async () => {
+    const ctxMock = makeAudioContextMock();
+    const mixer = new HostMixer(() => ctxMock as unknown as AudioContext);
+    await mixer.start();
+    const id = mixer.addFileElement({} as HTMLAudioElement);
+    const calls = ctxMock.createGain.mock.results;
+    const gain = calls[calls.length - 1].value as ReturnType<typeof makeGainNode>;
+    delete (gain.gain as { cancelScheduledValues?: unknown }).cancelScheduledValues;
+    expect(() => mixer.setGain(id, 0.4)).not.toThrow();
+    expect(gain.gain.value).toBe(0.4);
+  });
 });

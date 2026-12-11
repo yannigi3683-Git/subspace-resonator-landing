@@ -139,6 +139,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // A row picked to read its details. Selecting never touches playback; the row's number plays.
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selMeta, setSelMeta] = useState<{ id: string; tags: TrackTags; art: string | null } | null>(null);
+  // A pick only lasts while the air stays on the same track. Adjusting state during render (not in an
+  // effect) clears it before paint, so no frame shows a stale SELECTED. Changes to '' (REMOVE ALL, END) keep it.
+  const [seenTrackId, setSeenTrackId] = useState(currentTrackId);
+  if (seenTrackId !== currentTrackId) {
+    setSeenTrackId(currentTrackId);
+    if (currentTrackId) setSelectedId(null);
+  }
   const [dropActive, setDropActive] = useState(false);
   // Re-renders the estimated times while the deck is idle (position updates drive it when live).
   const [, setClockTick] = useState(0);
@@ -769,7 +776,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     nowPlayingChannelRef.current?.send({
       type: 'broadcast',
       event: 'np',
-      payload: { name: currentNameRef.current, art: artThumbRef.current, mode: npModeRef.current },
+      // A paused deck is not on air (the input may be), so listeners fall back to the show title.
+      payload: {
+        name: filePlayingRef.current ? currentNameRef.current : '',
+        art: filePlayingRef.current ? artThumbRef.current : null,
+        mode: npModeRef.current,
+      },
     });
   }
 
@@ -1305,9 +1317,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             ].join(' ')}
           >
             {/* LEFT: input channel, file channel, fader bay */}
-            <div className={`${deckFocus ? 'hidden' : 'flex'} order-2 lg:order-none flex-col gap-2.5 min-h-0 min-w-0`}>
+            <div className={`${deckFocus ? 'hidden' : 'flex'} order-2 lg:order-none flex-col gap-2.5 min-h-0 min-w-0 lg:overflow-y-auto`}>
               <Rack label="Channel 1" strip="#B08D57" tag="CH 1" title="AUDIO INPUT" className="shrink-0">
-                <p className={HINT}>Microphone, or a virtual device from Traktor / Rekordbox.</p>
+                {!isLive && <p className={HINT}>Microphone, or a virtual device from Traktor / Rekordbox.</p>}
                 {!audioReady ? (
                   <button
                     type="button"
@@ -1346,6 +1358,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   >
                     {deviceConnected ? 'DISCONNECT INPUT' : 'CONNECT INPUT'}
                   </button>
+                )}
+                {isLive && deviceConnected && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">INPUT LEVEL</span>
+                    <LiveInputMeter getLevel={() => mixerRef.current?.sourceLevel(deviceSourceIdRef.current ?? '') ?? 0} />
+                  </div>
                 )}
                 {isLive && audioReady && (
                   <div role="group" aria-label="Input volume" className="md:hidden flex items-center gap-2">
@@ -2257,15 +2275,27 @@ function PreviewMeter({ deviceId }: { deviceId: string }) {
     if (!deviceId || !navigator.mediaDevices?.getUserMedia) return;
     let cancelled = false;
     let raf = 0;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    // The effect's own cleanup releases what was opened: a cleanup returned from inside the async
+    // body is never called, which left a capture and an AudioContext open on every device change
+    // and every GO LIVE (Chrome caps AudioContexts).
+    const release = () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      ctx?.close().catch(() => {});
+      ctx = null;
+    };
 
     (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        const s = await navigator.mediaDevices.getUserMedia({
           audio: { deviceId: { exact: deviceId }, echoCancellation: false, autoGainControl: false, noiseSuppression: false },
         });
-        if (cancelled || !stream) { stream?.getTracks().forEach((t) => t.stop()); return; }
-        const ctx = new AudioContext();
-        const source = ctx.createMediaStreamSource(stream);
+        if (cancelled) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream = s;
+        ctx = new AudioContext();
+        const source = ctx.createMediaStreamSource(s);
         const analyser = ctx.createAnalyser();
         source.connect(analyser);
         const buf = new Float32Array(analyser.fftSize);
@@ -2278,13 +2308,12 @@ function PreviewMeter({ deviceId }: { deviceId: string }) {
           raf = requestAnimationFrame(tick);
         };
         raf = requestAnimationFrame(tick);
-        return () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
       } catch {
-        // getUserMedia blocked or unavailable - show flat bar
+        release(); // getUserMedia blocked or no audio engine - show a flat bar, keep nothing open
       }
     })();
 
-    return () => { cancelled = true; cancelAnimationFrame(raf); };
+    return () => { cancelled = true; cancelAnimationFrame(raf); release(); };
   }, [deviceId]);
 
   return (
@@ -2340,6 +2369,36 @@ function LevelMeter({ getAnalysis }: { getAnalysis: () => MixerAnalysis | null }
       aria-valuemax={100}
     >
       <SegmentMeter level={level} peakAt={peakRef.current} />
+    </div>
+  );
+}
+
+function LiveInputMeter({ getLevel }: { getLevel: () => number }) {
+  const [level, setLevel] = useState(0);
+  const getLevelRef = useRef(getLevel);
+  getLevelRef.current = getLevel;
+
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      setLevel(getLevelRef.current());
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <div
+      className="relative h-3 w-full p-[2px] bg-[#141518] border border-[#9A9DA5] rounded-[3px] overflow-hidden"
+      role="meter"
+      aria-label="Input level"
+      aria-valuenow={Math.round(level * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      data-testid="live-input-meter"
+    >
+      <SegmentMeter level={level} />
     </div>
   );
 }
