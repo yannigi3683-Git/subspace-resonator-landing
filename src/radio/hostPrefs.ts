@@ -4,7 +4,7 @@ import { clampCrossfadeSec } from './rtc/crossfade';
 export interface HostPrefs {
   /** Listener jitter buffer in seconds (1–10). */
   bufferSec: number;
-  /** Auto-mix crossfade length in seconds (1–30). */
+  /** Auto-mix crossfade length in seconds (0–30; 0 is a gapless hand-over). */
   crossfadeSec: number;
 }
 
