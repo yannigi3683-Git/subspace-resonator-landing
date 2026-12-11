@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Repeat, Shuffle, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2, Minus, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
@@ -11,7 +12,9 @@ import { shouldStartCrossfade } from '../rtc/crossfade';
 import { QUALITY_PRESETS, QUALITY_LABELS, isBitrateAdapting, type QualityKey } from '../rtc/audioQuality';
 import { formatClock, formatSetClock } from '../format';
 import { loadHostPrefs, saveHostPrefs } from '../hostPrefs';
-import { extractArtwork } from '../artwork';
+import { extractTrackMeta, type TrackTags } from '../artwork';
+import { computeSetTimes, formatClockTime } from '../setTimes';
+import { carriesFiles, collectDroppedAudio, isAudioFile } from '../dropFiles';
 import type { NowPlayingMode } from '../nowPlaying';
 import { useStation } from '../hooks/useStation';
 import { useDeepBufferStatus } from '../hooks/useDeepBufferStatus';
@@ -31,6 +34,7 @@ const loadedTrackIds = new WeakMap<HTMLAudioElement, string>();
 // Smoothing for a FILE fader move made while a crossfade is running: short enough to feel
 // immediate, long enough not to click.
 const FADER_RETARGET_SEC = 0.3;
+const PHONE_DECK_ROWS = 7;
 
 function loadInto(el: HTMLAudioElement, track: DeckTrack) {
   el.src = track.url;
@@ -70,15 +74,49 @@ interface Props {
   onStatusChange?: (status: BroadcastStatus) => void;
   // The show the schedule says is on now or soon, used to pre-fill BROADCAST TITLE off air.
   suggestedTitle?: { title: string; when: string } | null;
+  // Elements in the console header that the deep-buffer status and DOWNLOAD CHAT LOG render
+  // into. Absent (tests, standalone use) they render at the top of the panel instead.
+  headerSlots?: { status: HTMLElement | null; actions: HTMLElement | null } | null;
 }
+
+const BTN = 'inline-flex items-center justify-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 bg-[#38393E] border border-[#9A9DA5] text-[#F5F1E8] font-mono text-[11px] tracking-[0.1em] rounded-[5px] whitespace-nowrap hover:enabled:border-[#EDE5CF] disabled:opacity-40 disabled:cursor-not-allowed';
+const TOOL = 'inline-flex items-center justify-center min-h-[28px] [@media(pointer:coarse)]:min-h-[44px] px-[5px] bg-[#38393E] border border-[#9A9DA5] text-[#F5F1E8] font-mono text-[10px] tracking-[0.06em] rounded-[5px] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed';
+const DBTN = 'inline-flex items-center justify-center min-h-[30px] [@media(pointer:coarse)]:min-h-[44px] px-3 bg-[#38393E] border border-[#9A9DA5] text-[#EDE5CF] font-mono text-[10px] tracking-[0.1em] rounded-[5px]';
+const ACTBTN = 'inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-4 bg-[#38393E] border border-[#9A9DA5] font-mono text-[11px] tracking-[0.1em] rounded-[5px] whitespace-nowrap';
+const INPUT = 'min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-2.5 bg-[#141518] border border-[#9A9DA5] text-[#F5F1E8] font-sans text-[14px] rounded-[5px] focus:outline-none focus:border-[#EDE5CF] disabled:opacity-50';
+const LABEL = 'font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]';
+const HINT = 'font-sans text-[12px] leading-[1.45] text-[#C2BDB1]';
+const SEGS = 'flex rounded-[5px] border border-[#9A9DA5] overflow-hidden';
+const segBtn = (on: boolean) =>
+  `flex-1 min-h-[30px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] px-1.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap border-r border-[#9A9DA5] last:border-r-0 ${on ? 'bg-[#EDE5CF] text-[#17140E] font-bold shadow-[inset_0_-3px_0_#8F8466]' : 'bg-[#38393E] text-[#F5F1E8]'}`;
+const PRIM = 'w-full min-h-[46px] flex items-center justify-center gap-2 px-4 font-display text-[16px] font-bold tracking-[0.12em] rounded-[5px] disabled:opacity-50 disabled:cursor-not-allowed';
+const PRIM_GO = 'bg-[#EDE5CF] text-[#17140E] border border-[#EDE5CF]';
+const PRIM_QUIET = 'bg-transparent text-[#EDE5CF] border border-[#9A9DA5]';
+const PRIM_END = 'bg-[rgba(217,43,37,.16)] text-[#FF8A84] border-[3px] border-[#FF8A84]';
+type LampKind = 'live' | 'busy' | 'err' | 'orphan' | 'off';
+/** One press of a phone volume button: 10% steps, clamped to the faders' 0-200% range. */
+const stepGain = (v: number, d: number) => Math.min(2, Math.max(0, Math.round((v + d) * 100) / 100));
+const LAMP: Record<LampKind, string> = {
+  live: 'bg-[#D92B25] text-white shadow-[0_0_18px_rgba(217,43,37,.45)]',
+  busy: 'bg-[#FF9F1C] text-[#1a1200]',
+  err: 'border-[3px] border-[#FF8A84] text-[#FF8A84]',
+  orphan: 'border-2 border-dashed border-[#FF9F1C] text-[#FFC877]',
+  off: 'bg-[#2A2627] border border-[#9A9DA5] text-[#C2BDB1]',
+};
+const WOOD = 'linear-gradient(90deg,#3B2414,#5A3A22 18%,#4A2E1A 50%,#5E3D24 82%,#3B2414)';
+const GRAIN = 'repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)';
+const GAIN_SCALE = [{ t: '+6' }, { t: '0', hot: true }, { t: '-∞' }] as const;
+const FADE_SCALE = [{ t: '30s' }, { t: '15s' }, { t: '1s' }] as const;
 
 interface AudioDevice {
   deviceId: string;
   label: string;
 }
 
-export default function GoLivePanel({ supabase, authToken, listenerCount = 0, onStatusChange, suggestedTitle }: Props) {
+export default function GoLivePanel({ supabase, authToken, listenerCount = 0, onStatusChange, suggestedTitle, headerSlots }: Props) {
   const [status, setStatus] = useState<BroadcastStatus>('idle');
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  useEffect(() => { if (status !== 'live') setConfirmEnd(false); }, [status]);
   const [title, setTitle] = useState('');
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
@@ -95,6 +133,15 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const [repeatAll, setRepeatAll] = useState(false);
   const [playlistExpanded, setPlaylistExpanded] = useState(false);
   const [durations, setDurations] = useState<Record<string, number>>({});
+  // Mirrors crossfadingRef for rendering: while a fade runs, edits that would cancel it are locked.
+  const [fading, setFading] = useState(false);
+  const [currentTags, setCurrentTags] = useState<TrackTags>({});
+  // A row picked to read its details. Selecting never touches playback; the row's number plays.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selMeta, setSelMeta] = useState<{ id: string; tags: TrackTags; art: string | null } | null>(null);
+  const [dropActive, setDropActive] = useState(false);
+  // Re-renders the estimated times while the deck is idle (position updates drive it when live).
+  const [, setClockTick] = useState(0);
   const probedIdsRef = useRef<Set<string>>(new Set());
   // Host-saved defaults (crossfade / jitter buffer), falling back to the built-ins.
   const [savedPrefs, setSavedPrefs] = useState(loadHostPrefs);
@@ -256,6 +303,40 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const queueTotalSec = queue.reduce((sum, t) => sum + (durations[t.id] ?? 0), 0);
   const queueTotalPartial = queue.some((t) => !durations[t.id]);
 
+  // Estimated start per row, time to go and end time (spec D4). Estimates only: `~` in the UI.
+  const curIdx = queue.findIndex((t) => t.id === currentTrackId);
+  const deckOnAir = status === 'live' && filePlaying && curIdx >= 0;
+  const nowMs = Date.now();
+  const setTimes = computeSetTimes({
+    lengths: queue.map((t) => (durations[t.id] ? durations[t.id] : null)),
+    currentIndex: Math.max(curIdx, 0),
+    playing: deckOnAir,
+    positionSec: position.cur,
+    autoMix,
+    fadeSec: crossfadeSec,
+    repeat: repeatAll,
+    now: nowMs,
+  });
+  const playedCount = curIdx > 0 ? curIdx : 0;
+  const setLine = (() => {
+    if (queue.length === 0) return '';
+    if (status !== 'idle' && status !== 'live') return `${queue.length} TRACKS IN THE SET`;
+    const end = repeatAll
+      ? 'REPEAT ON · THE SET LOOPS'
+      : setTimes.endAt === null
+        ? 'END TIME UNKNOWN · A LENGTH IS UNREADABLE'
+        : (() => {
+            const t = formatClockTime(setTimes.endAt, nowMs);
+            const [hhmm, plus] = t.split('+');
+            return `ENDS ~${hhmm}${plus ? ` (+${plus} DAY)` : ''}`;
+          })();
+    const fades = autoMix && queue.length > 1 ? ` WITH ${crossfadeSec}s FADES` : '';
+    const togo = setTimes.toGoSec === null ? '' : ` · ${formatSetClock(setTimes.toGoSec)}${deckOnAir ? ' TO GO' : ''}${fades}`;
+    if (deckOnAir) return `${setTimes.left} LEFT AFTER THIS${togo} · ${end}`;
+    const when = setTimes.endAt === null ? '' : status === 'live' ? ' IF THE DECK STARTS NOW' : ' IF YOU GO LIVE NOW';
+    return `${queue.length} TRACKS${togo} · ${end}${when}`;
+  })();
+
   // Read the length of every newly queued file so the playlist can show per-track and
   // total set time. Started ids live in a ref, NOT in the effect deps: keying the effect on
   // `durations` restarts every still-pending probe each time one resolves, so a 50-file
@@ -277,6 +358,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       });
     }
   }, [queue]);
+
+  useEffect(() => {
+    if (queue.length === 0) return;
+    const id = setInterval(() => setClockTick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, [queue.length]);
 
   // Mirror status up to the parent (AdminConsole) for the cross-tab live indicator.
   const onStatusChangeRef = useRef(onStatusChange);
@@ -439,6 +526,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     }
     artThumbRef.current = null;
     setCurrentArtUrl(null);
+    setCurrentTags({});
   }
 
   function resetCrossfade() {
@@ -447,6 +535,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       crossfadeTimerRef.current = null;
     }
     crossfadingRef.current = false;
+    setFading(false);
     altElRef.current?.pause();
     altElRef.current = null;
     altIdRef.current = null;
@@ -463,6 +552,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       crossfadeTimerRef.current = null;
     }
     crossfadingRef.current = false;
+    setFading(false);
     const mixer = mixerRef.current;
     altElRef.current?.pause();
     if (altElRef.current) loadedTrackIds.delete(altElRef.current);
@@ -699,11 +789,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     clearArtwork();
     publishNowPlaying(); // name now, art (if any) follows
     try {
-      const art = await extractArtwork(file);
-      if (!art || currentIdRef.current !== trackId) {
+      const { art, tags } = await extractTrackMeta(file);
+      if (currentIdRef.current !== trackId) {
         art?.objectUrl && URL.revokeObjectURL(art.objectUrl);
         return;
       }
+      setCurrentTags(tags);
+      if (!art) return;
       artObjUrlRef.current = art.objectUrl;
       artThumbRef.current = art.thumbDataUrl;
       setCurrentArtUrl(art.objectUrl);
@@ -820,7 +912,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   }
 
   function handleShuffle() {
-    withFadeAborted(() => deckRef.current.shuffle());
+    setSelectedId(null);
+    withFadeAborted(() => deckRef.current.shuffle(!!currentIdRef.current));
   }
 
   function handleClearAll() {
@@ -877,6 +970,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     if (!inEl || !inId) return;
 
     crossfadingRef.current = true;
+    setFading(true);
     fadingInIdRef.current = nextTrack.id;
     const sec = crossfadeRef.current;
     loadInto(inEl, nextTrack);
@@ -923,6 +1017,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     }
     setFilePlaying(true);
     crossfadingRef.current = false;
+    setFading(false);
     pendingEndRef.current = false;
   }
 
@@ -988,9 +1083,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // Folder picker (webkitdirectory) returns every file in the folder tree; keep only audio.
   function handleFolderAdd(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files?.length) return;
-    const audio = Array.from(e.target.files).filter(
-      (f) => f.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|aac|ogg|aiff?)$/i.test(f.name),
-    );
+    const audio = Array.from(e.target.files).filter(isAudioFile);
     if (audio.length) {
       deckRef.current.add(audio);
       setQueue([...deckRef.current.state.queue]);
@@ -1033,6 +1126,47 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     withFadeAborted(() => deckRef.current.move(fromIdx, toIdx));
   }
 
+  // NEXT on a row: play this track right after the current one. Locked during a fade (the button
+  // is not rendered), so it never cancels one; focus follows the moved row.
+  function handleCueNext(id: string) {
+    if (crossfadingRef.current) return;
+    if (!deckRef.current.cueNext(id)) return;
+    setQueue([...deckRef.current.state.queue]);
+    setSelectedId(null);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>(`[data-track-name="${id}"]`)?.focus();
+    });
+  }
+
+  // Remove every track above the current one. Locked during a fade.
+  function handleClearPlayed() {
+    if (crossfadingRef.current) return;
+    if (deckRef.current.clearPlayed() === 0) return;
+    setQueue([...deckRef.current.state.queue]);
+    dropOrphanedPlayback();
+  }
+
+  // Appending never changes deck.next, except with REPEAT on, where the queue wraps: then an add
+  // during a fade could change the incoming track, so it waits for the fade like other edits.
+  const addLocked = fading && repeatAll;
+
+  async function handleDeckDrop(e: React.DragEvent) {
+    if (!carriesFiles(e.dataTransfer?.types)) return; // a playlist row being moved, not files
+    e.preventDefault();
+    setDropActive(false);
+    if (addLocked) return;
+    const audio = await collectDroppedAudio(e.dataTransfer);
+    if (!audio.length) return;
+    deckRef.current.add(audio);
+    setQueue([...deckRef.current.state.queue]);
+  }
+
+  function handleDeckDragOver(e: React.DragEvent) {
+    if (!carriesFiles(e.dataTransfer?.types)) return;
+    e.preventDefault();
+    if (!dropActive) setDropActive(true);
+  }
+
   function handleTrackGainChange(source: 'device' | 'file' | 'mic', value: number) {
     if (source === 'device') {
       setDeviceGain(value);
@@ -1064,719 +1198,1049 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   const isBusy = status === 'starting' || status === 'ending';
   // The bitrate ceiling actually in force: auto-pilot rides up to HQ, manual pins the chosen tier.
   const activeCeiling = autoPilot ? QUALITY_PRESETS.hq : QUALITY_PRESETS[quality];
-  const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+  const isLive = status === 'live';
+  const deckFocus = playlistExpanded && queue.length > 0;
+  // Phones: the list is one page scroll, so collapsed it shows the playing track and the next few
+  // (what the host acts on) and counts the rest. Hidden by CSS below md only; EXPAND shows all.
+  const phoneFrom = Math.max(curIdx, 0);
+  const phoneRowHidden = (i: number, id: string) => !deckFocus && id !== selectedId && (i < phoneFrom || i >= phoneFrom + PHONE_DECK_ROWS);
+  const phoneHiddenAbove = queue.filter((t, i) => i < phoneFrom && phoneRowHidden(i, t.id)).length;
+  const phoneHiddenBelow = queue.filter((t, i) => i >= phoneFrom && phoneRowHidden(i, t.id)).length;
+
+  const lampKind: LampKind = isLive ? 'live' : isBusy ? 'busy' : status === 'error' ? 'err' : orphanedLive ? 'orphan' : 'off';
+  const lampText = isLive ? 'ON AIR' : status === 'starting' ? 'CONNECTING…' : status === 'ending' ? 'ENDING…' : 'OFF AIR';
+  const lampSub = isLive && deepBuffer === 'stalled'
+    ? 'DEEP BUFFER: STALLED'
+    : status === 'error' ? 'CONNECTION LOST' : orphanedLive ? 'STILL MARKED LIVE' : '';
+  const statusTone = status === 'error' ? 'text-[#FF8A84]' : isBusy ? 'text-[#FF9F1C]' : orphanedLive ? 'text-[#FFC877]' : 'text-[#C2BDB1]';
+
+  // The track the info panel describes: the selected row, else the one on air, else the one that would play first.
+  const selTrack = selectedId ? queue.find((t) => t.id === selectedId) : undefined;
+  const metaTrack = selTrack ?? (curIdx >= 0 ? queue[curIdx] : queue[0]);
+  const metaIsCurrent = !!metaTrack && metaTrack.id === currentTrackId;
+  const metaHead = selTrack && !metaIsCurrent ? 'SELECTED'
+    : isLive ? (curIdx >= 0 ? 'ON AIR' : 'UP FIRST') : status === 'error' ? 'LAST PLAYED' : status === 'ending' ? 'ENDING' : 'UP FIRST';
+  const metaTags: TrackTags = metaIsCurrent ? currentTags : selMeta && selMeta.id === metaTrack?.id ? selMeta.tags : {};
+  const metaArt = metaIsCurrent ? currentArtUrl : selMeta && selMeta.id === metaTrack?.id ? selMeta.art : null;
+  const selFile = selTrack && !metaIsCurrent ? selTrack.file : null;
+  useEffect(() => {
+    if (!selFile || !selectedId) { setSelMeta(null); return; }
+    let cancelled = false;
+    let url: string | null = null;
+    extractTrackMeta(selFile).then(({ art, tags }) => {
+      url = art?.objectUrl ?? null;
+      if (cancelled) { if (url) URL.revokeObjectURL(url); return; }
+      setSelMeta({ id: selectedId, tags, art: url });
+    }).catch(() => {});
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+  }, [selFile, selectedId]);
+  const nextTrack = deckRef.current.next;
+
+  const fileInput = (label: string, folder: boolean, className: string) => (
+    <label className={`relative cursor-pointer ${className} ${addLocked ? 'opacity-45 pointer-events-none' : ''}`}>
+      {label}
+      <input
+        type="file"
+        {...(folder ? { webkitdirectory: '', directory: '' } as Record<string, string> : { accept: 'audio/*', multiple: true })}
+        disabled={addLocked}
+        onChange={folder ? handleFolderAdd : handleFileAdd}
+        className="absolute inset-0 opacity-0 cursor-pointer"
+      />
+    </label>
+  );
+
+  const deepNode = isLive ? (
+    <span
+      data-testid="deep-buffer-status"
+      role={deepBuffer === 'stalled' ? 'alert' : 'status'}
+      className={`flex items-center gap-1.5 font-mono text-[12px] whitespace-nowrap ${DEEP_BUFFER_UI[deepBuffer].text}`}
+    >
+      <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${DEEP_BUFFER_UI[deepBuffer].dot}`} style={{ filter: DEEP_BUFFER_UI[deepBuffer].glow }} aria-hidden="true" />
+      {DEEP_BUFFER_UI[deepBuffer].label}
+    </span>
+  ) : null;
+
+  const chatNode = (
+    <div className="flex items-center gap-2.5 flex-wrap">
+      <button type="button" onClick={handleDownloadChatLog} data-testid="download-chat-btn" className={BTN}>
+        <span className="max-md:hidden">DOWNLOAD&nbsp;</span>CHAT LOG
+      </button>
+      {chatLogMsg && <span role="status" className="font-mono text-[11px] text-[#4ADE80]">{chatLogMsg}</span>}
+    </div>
+  );
 
   return (
-    <section data-testid="go-live-panel" className="flex flex-col gap-6 p-6 section-border">
-      <div className="flex items-center justify-between">
-        <p className="font-mono text-[11px] tracking-[0.35em] text-muted-foreground">
-          // BROADCAST CONTROL
-        </p>
-        {status === 'live' && (
-          <span className="flex items-center gap-4 flex-wrap justify-end">
-            <span
-              data-testid="deep-buffer-status"
-              role={deepBuffer === 'stalled' ? 'alert' : undefined}
-              className={`flex items-center gap-1.5 font-mono text-[11px] tracking-widest ${DEEP_BUFFER_UI[deepBuffer].text}`}
-            >
-              <span
-                className={`inline-block w-2 h-2 rounded-full shrink-0 ${DEEP_BUFFER_UI[deepBuffer].dot}`}
-                style={{ filter: DEEP_BUFFER_UI[deepBuffer].glow }}
-                aria-hidden="true"
-              />
-              {DEEP_BUFFER_UI[deepBuffer].label}
-            </span>
-            <span className="flex items-center gap-1.5 font-mono text-[11px] tracking-widest text-red-400">
-              <span
-                className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0"
-                style={{ filter: 'drop-shadow(0 0 4px #ef4444)' }}
-                aria-hidden="true"
-              />
-              ON AIR
-            </span>
-          </span>
-        )}
-      </div>
+    <section data-testid="go-live-panel" className="flex flex-col gap-2 lg:flex-1 lg:min-h-0 text-[#F5F1E8]">
+      {headerSlots?.status && deepNode && createPortal(deepNode, headerSlots.status)}
+      {headerSlots?.actions && createPortal(chatNode, headerSlots.actions)}
+      {!headerSlots && (
+        <div className="flex items-center justify-end gap-3 flex-wrap">{deepNode}{chatNode}</div>
+      )}
 
-      {status === 'live' && isTouch && (
-        <p className="font-mono text-[11px] leading-relaxed text-amber-300/90">
-          Keep this tab open with the screen on while broadcasting from a phone. Locking the
-          screen or switching apps can pause the stream.
+      {isLive && (
+        <p className="hidden [@media(pointer:coarse)_and_(min-height:501px)]:block font-mono text-[12px] leading-relaxed text-[#FFC877]">
+          Keep this tab open and the screen on while broadcasting.
         </p>
       )}
 
       {errorMsg && (
-        <p role="alert" className="font-mono text-xs text-destructive">
+        <p role="alert" className="border border-[#FF8A84] bg-[rgba(217,43,37,.16)] px-3.5 py-2.5 font-sans text-[14px] font-semibold text-[#FF8A84] rounded-[5px]">
           {errorMsg}
         </p>
       )}
 
-      {orphanedLive && (
-        <div role="alert" className="flex flex-col gap-3 border border-amber-500/60 bg-amber-500/10 p-4">
-          <p className="font-mono text-xs text-amber-300 leading-relaxed">
-            This station is still marked LIVE from a previous session, but this device is not
-            broadcasting (a refresh or closed tab can cause this). End it to clear the signal,
-            then GO LIVE again.
-          </p>
-          <button
-            onClick={handleEnd}
-            data-testid="force-end-btn"
-            className="font-mono text-xs tracking-widest border border-amber-500 px-4 min-h-[44px] hover:bg-amber-500/20 transition-colors self-start"
-          >
-            END PREVIOUS BROADCAST
-          </button>
-        </div>
-      )}
-
-      <div className="flex items-center gap-3 flex-wrap">
-        <button
-          type="button"
-          onClick={handleDownloadChatLog}
-          data-testid="download-chat-btn"
-          className="font-mono text-[11px] tracking-widest border border-border px-4 min-h-[44px] hover:border-primary hover:text-primary transition-colors"
+      {/* Walnut desk frame around the three columns. */}
+      <div
+        className="lg:flex-1 lg:min-h-0 flex rounded-[10px] p-1 md:px-[11px] md:py-[7px]"
+        style={{ background: `${GRAIN},${WOOD}`, boxShadow: 'inset 0 0 0 1px #2A170B,0 8px 24px rgba(0,0,0,.45)' }}
+      >
+        <div
+          className="flex-1 min-w-0 min-h-0 flex p-1 md:p-1.5 rounded-md"
+          style={{ background: 'linear-gradient(180deg,#1F1C19,#171513)', boxShadow: 'inset 0 2px 8px rgba(0,0,0,.6)' }}
         >
-          DOWNLOAD CHAT LOG
-        </button>
-        {chatLogMsg && (
-          <span role="status" className="font-mono text-[11px] text-muted-foreground">
-            {chatLogMsg}
-          </span>
-        )}
-      </div>
-
-      {/* File deck — at the top so the host can load tracks before going live */}
-      <div className="flex flex-col gap-2 pt-2 border-t border-border/50">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-[11px] tracking-widest text-muted-foreground">
-              FILE DECK {queue.length > 0 && `(${queue.length})`}
-              {queueTotalSec > 0 && (
-                <span className="tabular-nums"> · TOTAL {queueTotalPartial ? '~' : ''}{formatSetClock(queueTotalSec)}</span>
-              )}
-            </span>
-            {queue.length > 6 && (
-              <button
-                type="button"
-                onClick={() => setPlaylistExpanded((v) => !v)}
-                aria-expanded={playlistExpanded}
-                className="flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover:text-primary transition-colors min-h-[44px]"
-              >
-                {playlistExpanded ? (
-                  <><ChevronUp className="w-3 h-3" aria-hidden="true" /> COLLAPSE</>
-                ) : (
-                  <><ChevronDown className="w-3 h-3" aria-hidden="true" /> EXPAND</>
-                )}
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {queue.length > 0 && (
-              <button
-                type="button"
-                onClick={handleToggleRepeat}
-                aria-label={repeatAll ? 'Repeat all: on' : 'Repeat all: off'}
-                aria-pressed={repeatAll}
-                className={[
-                  'flex items-center gap-1 font-mono text-[11px] border px-3 py-2 transition-colors min-h-[44px]',
-                  repeatAll
-                    ? 'border-primary text-primary bg-primary/10'
-                    : 'border-border text-muted-foreground hover:bg-primary/10',
-                ].join(' ')}
-              >
-                <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
-                REPEAT
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleShuffle}
-              disabled={queue.length < 2}
-              className="flex items-center gap-1 font-mono text-[11px] border border-border px-3 py-2 hover:bg-primary/10 transition-colors min-h-[44px] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed"
-            >
-              <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
-              SHUFFLE
-            </button>
-            <button
-              type="button"
-              onClick={handleClearAll}
-              disabled={queue.length === 0}
-              className="flex items-center gap-1 font-mono text-[11px] border border-border px-3 py-2 text-muted-foreground hover:text-destructive hover:border-destructive transition-colors min-h-[44px] disabled:opacity-40 disabled:hover:text-muted-foreground disabled:hover:border-border disabled:cursor-not-allowed"
-            >
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-              REMOVE ALL
-            </button>
-            <label className="flex items-center cursor-pointer">
-              <span className="font-mono text-[11px] border border-border px-3 py-2 hover:bg-primary/10 transition-colors min-h-[44px] flex items-center">
-                ADD FILES
-              </span>
-              <input
-                type="file"
-                accept="audio/*"
-                multiple
-                className="sr-only"
-                onChange={handleFileAdd}
-              />
-            </label>
-            <label className="flex items-center cursor-pointer">
-              <span className="font-mono text-[11px] border border-border px-3 py-2 hover:bg-primary/10 transition-colors min-h-[44px] flex items-center">
-                ADD FOLDER
-              </span>
-              <input
-                type="file"
-                className="sr-only"
-                onChange={handleFolderAdd}
-                {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
-              />
-            </label>
-          </div>
-        </div>
-
-        {queue.length > 0 ? (
-          <ul className={`flex flex-col gap-1 overflow-y-auto ${playlistExpanded ? 'max-h-[70vh]' : 'max-h-44'}`} aria-label="Playlist">
-            {queue.map((t, i) => {
-              const isCurrent = t.id === currentTrackId;
-              return (
-                <li
-                  key={t.id}
-                  draggable
-                  onDragStart={() => { dragSrcIdx.current = i; }}
-                  onDragOver={(e) => { e.preventDefault(); setDragOverIdx(i); }}
-                  onDrop={() => {
-                    if (dragSrcIdx.current !== null) handleMoveTrack(dragSrcIdx.current, i);
-                    dragSrcIdx.current = null;
-                    setDragOverIdx(null);
-                  }}
-                  onDragEnd={() => { dragSrcIdx.current = null; setDragOverIdx(null); }}
-                  className={[
-                    'flex items-center gap-1 rounded',
-                    dragOverIdx === i && dragSrcIdx.current !== i ? 'border-t-2 border-primary' : '',
-                  ].join(' ')}
-                >
-                  <GripVertical
-                    className="w-3 h-3 shrink-0 text-muted-foreground/40 cursor-grab"
-                    aria-hidden="true"
-                  />
+          <div
+            className={[
+              'flex-1 min-w-0 min-h-0 grid gap-2.5 grid-cols-1 lg:grid-rows-[minmax(0,1fr)]',
+              deckFocus ? '' : 'lg:[grid-template-columns:clamp(222px,16vw,290px)_minmax(0,1fr)_clamp(300px,22vw,350px)]',
+            ].join(' ')}
+          >
+            {/* LEFT: input channel, file channel, fader bay */}
+            <div className={`${deckFocus ? 'hidden' : 'flex'} order-2 lg:order-none flex-col gap-2.5 min-h-0 min-w-0`}>
+              <Rack label="Channel 1" strip="#B08D57" tag="CH 1" title="AUDIO INPUT" className="shrink-0">
+                <p className={HINT}>Microphone, or a virtual device from Traktor / Rekordbox.</p>
+                {!audioReady ? (
                   <button
                     type="button"
-                    onClick={() => handleJumpTo(t.id)}
-                    aria-current={isCurrent ? 'true' : undefined}
-                    className={[
-                      'flex-1 flex items-center gap-2 text-left min-h-[40px] px-2 rounded font-mono text-xs transition-colors',
-                      isCurrent
-                        ? 'bg-primary/20 text-foreground'
-                        : 'text-muted-foreground hover:bg-primary/10',
-                    ].join(' ')}
+                    onClick={requestAudioAccess}
+                    disabled={requestingAccess}
+                    data-testid="enable-audio-btn"
+                    className={BTN}
                   >
-                    <span className="w-5 shrink-0 flex items-center justify-center text-[10px] tabular-nums text-muted-foreground">
-                      {isCurrent && filePlaying ? (
-                        <Play className="w-3 h-3 fill-current text-primary" aria-hidden="true" />
-                      ) : (
-                        String(i + 1).padStart(2, '0')
-                      )}
-                    </span>
-                    <span className="truncate">{t.name}</span>
+                    {requestingAccess ? 'REQUESTING...' : 'ENABLE AUDIO ACCESS'}
                   </button>
-                  <span className="font-mono text-[10px] tabular-nums text-muted-foreground shrink-0">
-                    {durations[t.id] ? formatSetClock(durations[t.id]) : '--:--'}
-                  </span>
+                ) : (
+                  <select
+                    value={selectedDeviceId}
+                    onChange={(e) => setSelectedDeviceId(e.target.value)}
+                    disabled={isLive || isBusy}
+                    aria-label="Audio input device"
+                    className={`${INPUT} w-full min-w-0`}
+                  >
+                    {devices.map((d) => (
+                      <option key={d.deviceId} value={d.deviceId}>{d.label}</option>
+                    ))}
+                  </select>
+                )}
+                {audioReady && !isLive && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">INPUT LEVEL</span>
+                    <PreviewMeter deviceId={selectedDeviceId} />
+                  </div>
+                )}
+                {isLive && (deviceConnected || (audioReady && selectedDeviceId)) && (
                   <button
-                    onClick={() => handleRemoveTrack(t.id)}
-                    className="font-mono text-[10px] text-muted-foreground hover:text-destructive min-w-[44px] min-h-[44px]"
-                    aria-label={`Remove ${t.name}`}
+                    type="button"
+                    onClick={handleToggleInput}
+                    data-testid="toggle-input-btn"
+                    className={`${BTN} ${deviceConnected ? '!border-[#FF8A84] !text-[#FF8A84]' : '!border-[#EDE5CF] !text-[#EDE5CF]'}`}
                   >
-                    REMOVE
+                    {deviceConnected ? 'DISCONNECT INPUT' : 'CONNECT INPUT'}
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="font-mono text-[11px] text-muted-foreground">
-            Add audio files to build a set, or broadcast a live input only.
-          </p>
-        )}
-        <p className="font-mono text-[10px] text-muted-foreground/70">
-          Files play from your device only. Folder upload triggers a browser confirmation, but
-          nothing is uploaded to any server.
-        </p>
+                )}
+                {isLive && audioReady && (
+                  <div role="group" aria-label="Input volume" className="md:hidden flex items-center gap-2">
+                    <span className={LABEL}>INPUT</span>
+                    <TransportBtn onClick={() => handleTrackGainChange('device', stepGain(deviceGain, -0.1))} label="Input volume down">
+                      <Minus className="w-4 h-4" aria-hidden="true" />
+                    </TransportBtn>
+                    <span className="w-11 text-center font-mono text-[12px] text-[#F5F1E8] tabular-nums">{Math.round(deviceGain * 100)}%</span>
+                    <TransportBtn onClick={() => handleTrackGainChange('device', stepGain(deviceGain, 0.1))} label="Input volume up">
+                      <Plus className="w-4 h-4" aria-hidden="true" />
+                    </TransportBtn>
+                  </div>
+                )}
+              </Rack>
 
-        {/* Transport: live deck control. Rendered for the whole broadcast, NOT only while the
-            queue has tracks — REMOVE ALL used to delete the only PAUSE button from the page, which
-            left the host with no way to stop the deck short of ending the show. */}
-        {status === 'live' && (
-          <div className="flex items-center gap-2 pt-1" role="group" aria-label="Playback controls">
-            <TransportBtn onClick={handleDeckPrev} label="Previous track" disabled={queue.length === 0}>
-              <SkipBack className="w-4 h-4" aria-hidden="true" />
-            </TransportBtn>
-            <TransportBtn
-              onClick={handleDeckPlayPause}
-              label={filePlaying ? 'Pause' : 'Play'}
-              disabled={queue.length === 0 && !filePlaying}
-            >
-              {filePlaying ? (
-                <Pause className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Play className="w-4 h-4" aria-hidden="true" />
-              )}
-            </TransportBtn>
-            <TransportBtn onClick={handleDeckNext} label="Next track" disabled={queue.length === 0}>
-              <SkipForward className="w-4 h-4" aria-hidden="true" />
-            </TransportBtn>
-            <TransportBtn onClick={() => handleSeek(-30)} label="Back 30 seconds" disabled={queue.length === 0}>
-              <Rewind className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="text-[10px] ml-0.5">30</span>
-            </TransportBtn>
-            <TransportBtn onClick={() => handleSeek(30)} label="Forward 30 seconds" disabled={queue.length === 0}>
-              <FastForward className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="text-[10px] ml-0.5">30</span>
-            </TransportBtn>
-          </div>
-        )}
-
-        {queue.length > 0 && (
-          <div className="flex flex-col gap-2 pt-1">
-            <label className="flex items-center gap-2 font-mono text-[11px] tracking-widest text-muted-foreground cursor-pointer min-h-[44px]">
-              <input
-                type="checkbox"
-                checked={autoMix}
-                onChange={(e) => setAutoMix(e.target.checked)}
-                className="w-5 h-5 accent-primary"
-              />
-              AUTO-MIX (CROSSFADE)
-            </label>
-            {autoMix && (
-              <label className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
-                <span className="w-20 shrink-0 tabular-nums">FADE {crossfadeSec}s</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={30}
-                  step={1}
-                  value={crossfadeSec}
-                  onChange={(e) => setCrossfadeSec(Number(e.target.value))}
-                  className="flex-1 min-h-[44px] console-slider"
-                  aria-label="Crossfade seconds"
-                />
-              </label>
-            )}
-          </div>
-        )}
-
-        {queue.length > 0 && (
-          <GainSlider
-            label="FILE GAIN"
-            value={fileGain}
-            onChange={(v) => handleTrackGainChange('file', v)}
-          />
-        )}
-      </div>
-
-      {/* Live status: what's going out + output level + listener count */}
-      {status === 'live' && (
-        <div className="flex flex-col gap-2">
-          <span className="font-mono text-[11px] tracking-widest text-muted-foreground">
-            WHAT&apos;S GOING OUT
-          </span>
-          {currentTrackName ? (
-            <>
-              <div className="flex items-center gap-3">
-                <div className={`w-12 h-12 shrink-0 rounded-md overflow-hidden bg-muted/30 border border-border flex items-center justify-center ${status === 'live' ? 'ring-1 ring-primary/40' : ''}`}>
-                  {currentArtUrl ? (
-                    <img src={currentArtUrl} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <Disc3
-                      className={`w-5 h-5 text-primary ${filePlaying ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                      strokeWidth={1.5}
-                      style={{ animationDuration: '3s' }}
+              <Rack label="Channel 2" strip="#C9A66B" tag="CH 2" title="FILE DECK" className="shrink-0">
+                {queue.length > 0 ? (
+                  <label className="flex items-center gap-2.5 min-h-[30px] font-mono text-[11px] tracking-[0.1em] text-[#F5F1E8] whitespace-nowrap cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoMix}
+                      onChange={(e) => setAutoMix(e.target.checked)}
+                      className="w-4 h-4 accent-[#EDE5CF]"
                     />
+                    AUTO-MIX (CROSSFADE)
+                  </label>
+                ) : (
+                  <p className={HINT}>Add files to the deck to use this channel.</p>
+                )}
+              </Rack>
+
+              {(audioReady || queue.length > 0) && (
+                <Rack label="Fader bay" strip="#9A7B4F" className={`flex-1 min-h-[220px] overflow-hidden ${isLive ? 'max-md:hidden' : ''}`}>
+                  <div className="flex-1 min-h-0 flex justify-around items-stretch">
+                    {audioReady && (
+                      <Fader
+                        name="INPUT"
+                        label="Audio input gain"
+                        min={0} max={2} step={0.05}
+                        value={deviceGain}
+                        scale={GAIN_SCALE}
+                        unity
+                        display={`${Math.round(deviceGain * 100)}%`}
+                        onChange={(v) => handleTrackGainChange('device', v)}
+                      />
+                    )}
+                    {queue.length > 0 && (
+                      <Fader
+                        name="FILE"
+                        label="FILE GAIN"
+                        min={0} max={2} step={0.05}
+                        value={fileGain}
+                        scale={GAIN_SCALE}
+                        unity
+                        display={`${Math.round(fileGain * 100)}%`}
+                        onChange={(v) => handleTrackGainChange('file', v)}
+                      />
+                    )}
+                    {queue.length > 0 && autoMix && (
+                      <Fader
+                        name="FADE"
+                        label="Crossfade seconds"
+                        min={1} max={30} step={1}
+                        value={crossfadeSec}
+                        scale={FADE_SCALE}
+                        amber
+                        display={`${crossfadeSec}s`}
+                        onChange={setCrossfadeSec}
+                      />
+                    )}
+                  </div>
+                </Rack>
+              )}
+            </div>
+
+            {/* CENTRE: program dial + file deck */}
+            <Rack label="Program" strip="#E8D3A0" className="order-1 lg:order-none max-md:overflow-x-clip">
+              <div className={`shrink-0 rounded-[10px] ${deckFocus ? 'p-1' : 'p-2.5'}`} style={{ background: WOOD }}>
+                <div
+                  className={`relative flex flex-col border border-[#9A9DA5] rounded-md ${deckFocus ? 'gap-1 px-3 py-1.5' : 'gap-1.5 px-4 py-2.5'}`}
+                  style={{ background: 'linear-gradient(180deg,#1E1C19,#121110)' }}
+                >
+                  {(['top-[5px] left-[5px]', 'top-[5px] right-[5px]', 'bottom-[5px] left-[5px]', 'bottom-[5px] right-[5px]'] as const).map((pos) => (
+                    <span
+                      key={pos}
+                      aria-hidden="true"
+                      className={`absolute w-2 h-2 rounded-full ${pos}`}
+                      style={{ background: 'radial-gradient(circle at 35% 35%,#F1D9A0,#8A6A34)', boxShadow: '0 0 0 1px #2A1C0E' }}
+                    />
+                  ))}
+                  {isLive && !deckFocus && <span className={`${LABEL} [@media(max-height:820px)]:hidden`}>WHAT&apos;S GOING OUT</span>}
+                  <div
+                    className="relative shrink-0 min-h-[34px] border-2 border-[#9A9DA5] rounded-md overflow-hidden px-[18px] pt-1.5 flex flex-col gap-0.5"
+                    style={{ background: '#050403', boxShadow: 'inset 0 0 40px rgba(244,226,184,.10),inset 0 0 0 1px rgba(244,226,184,.15)' }}
+                  >
+                    <div className="shrink-0 min-h-[20px] pb-1 flex justify-between gap-3 items-baseline">
+                      {isLive && currentTrackName ? (
+                        <>
+                          <span className="min-w-0 font-sans text-[15px] font-semibold text-[#F4E2B8] truncate" style={{ textShadow: '0 0 8px #F4E2B880' }}>
+                            <span className="font-mono text-[10px] font-normal">NOW </span>
+                            {currentTrackName}
+                          </span>
+                          {position.dur > 0 && (
+                            <span className="shrink-0 font-mono text-[12px] text-[#F4E2B8] tabular-nums">
+                              {formatClock(scrub ?? position.cur)} / -{formatClock(position.dur - (scrub ?? position.cur))}
+                            </span>
+                          )}
+                        </>
+                      ) : isLive ? (
+                        <span className="font-mono text-[12px] text-[#F4E2B8]">Live input (mic / device)</span>
+                      ) : (
+                        <span aria-hidden="true" className={`w-full text-center font-mono text-[13px] tracking-[0.25em] ${statusTone}`}>{lampText}</span>
+                      )}
+                    </div>
+                    {isLive && currentTrackName && position.dur > 0 && (
+                      <>
+                        {!deckFocus && (<>
+                        <div aria-hidden="true" className="shrink-0 h-3 flex justify-between [@media(max-height:820px)]:hidden font-mono text-[10px] text-[#F4E2B8] opacity-75">
+                          {Array.from({ length: 10 }, (_, i) => (
+                            <span key={i}>{formatClock((position.dur * i) / 9)}</span>
+                          ))}
+                        </div>
+                        <div aria-hidden="true" className="shrink-0 h-2 flex justify-between items-start opacity-55 [@media(max-height:820px)]:hidden">
+                          {Array.from({ length: 37 }, (_, i) => (
+                            <span key={i} className={`w-px bg-[#F4E2B8] ${i % 4 === 0 ? 'h-2' : 'h-1'}`} />
+                          ))}
+                        </div>
+                        </>)}
+                        {/* Scrub bar. Native range input, so drag / touch / arrows / Home / End and the
+                            slider role all come for free. The seek commits on release (see `scrub`). */}
+                        <div className="-mx-1.5 -mt-1">
+                          <input
+                            type="range"
+                            min={0}
+                            max={Math.floor(position.dur)}
+                            step={1}
+                            value={Math.floor(scrub ?? position.cur)}
+                            onChange={(e) => setScrub(Number(e.target.value))}
+                            onPointerUp={commitScrub}
+                            onKeyUp={commitScrub}
+                            onBlur={commitScrub}
+                            className="dialseek w-full m-0"
+                            aria-label="Seek within track"
+                            aria-valuetext={formatClock(scrub ?? position.cur)}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {deckFocus && !isLive && (
+                    <p className={`${HINT} text-center`}>Deck focus: input, tuning and faders are folded away. COLLAPSE brings them back.</p>
+                  )}
+                  {/* Transport: rendered for the whole broadcast, NOT only while the queue has
+                      tracks — REMOVE ALL used to delete the only PAUSE button from the page, which
+                      left the host with no way to stop the deck short of ending the show. */}
+                  {isLive && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <div className="flex items-center gap-1.5 flex-nowrap max-md:flex-wrap" role="group" aria-label="Playback controls">
+                        <span className="flex items-center gap-1.5">
+                        <TransportBtn onClick={handleDeckPrev} label="Previous track" disabled={queue.length === 0}>
+                          <SkipBack className="w-[15px] h-[15px]" aria-hidden="true" />
+                        </TransportBtn>
+                        <TransportBtn onClick={handleDeckPlayPause} label={filePlaying ? 'Pause' : 'Play'} disabled={queue.length === 0 && !filePlaying}>
+                          {filePlaying ? <Pause className="w-[15px] h-[15px]" aria-hidden="true" /> : <Play className="w-[15px] h-[15px]" aria-hidden="true" />}
+                        </TransportBtn>
+                        <TransportBtn onClick={handleDeckNext} label="Next track" disabled={queue.length === 0}>
+                          <SkipForward className="w-[15px] h-[15px]" aria-hidden="true" />
+                        </TransportBtn>
+                        </span>
+                        <span aria-hidden="true" className="w-2 max-md:hidden" />
+                        <span className="flex items-center gap-1.5">
+                        <TransportBtn onClick={() => handleSeek(-30)} label="Back 30 seconds" disabled={queue.length === 0}>
+                          <Rewind className="w-4 h-4" aria-hidden="true" />
+                          <span className="font-mono text-[11px]">30</span>
+                        </TransportBtn>
+                        <TransportBtn onClick={() => handleSeek(30)} label="Forward 30 seconds" disabled={queue.length === 0}>
+                          <FastForward className="w-4 h-4" aria-hidden="true" />
+                          <span className="font-mono text-[11px]">30</span>
+                        </TransportBtn>
+                        </span>
+                      </div>
+                      <span className={`${LABEL} [@media(max-height:820px)]:hidden`}>SHOW TO LISTENERS</span>
+                      <div className={SEGS} role="group" aria-label="Now playing visibility">
+                        {([['OFF', 'off'], ['ALWAYS', 'always'], ['PEEK', 'peek']] as const).map(([label, val]) => (
+                          <button key={val} type="button" onClick={() => handleNpMode(val)} aria-pressed={npMode === val} className={segBtn(npMode === val)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <span className={`${HINT} [@media(max-height:820px)]:hidden`}>
+                        {npMode === 'peek' ? 'Pops in 30s each minute + on track change.' : npMode === 'off' ? 'Hidden from listeners.' : 'Always visible to listeners.'}
+                      </span>
+                      {nextTrack && (
+                        <span className="ml-auto grow basis-0 min-w-[6rem] font-mono text-[12px] text-[#C2BDB1] truncate">
+                          NEXT <span className="text-[#F5F1E8]">{nextTrack.name}</span>
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
-                <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
-                  <p className="font-mono text-xs text-primary truncate min-w-0">
-                    <span className="text-muted-foreground">NOW </span>
-                    {currentTrackName}
-                  </p>
-                  {position.dur > 0 && (
-                    <p className="font-mono text-[11px] text-muted-foreground tabular-nums shrink-0">
-                      {formatClock(scrub ?? position.cur)} / -{formatClock(position.dur - (scrub ?? position.cur))}
+              </div>
+              <div aria-hidden="true" className="shrink-0 h-px bg-[#9A9DA5]" />
+
+              <div className="flex-1 min-h-0 flex flex-col gap-2">
+                <div className="shrink-0 flex items-center flex-wrap gap-x-1.5 gap-y-1">
+                  <span className="font-mono text-[11px] tracking-[0.16em] font-bold text-[#F5F1E8] whitespace-nowrap">
+                    FILE DECK {queue.length > 0 && `(${queue.length})`}
+                    {queueTotalSec > 0 && (
+                      <span className="font-normal text-[#C2BDB1] tabular-nums"> · TOTAL {queueTotalPartial ? '~' : ''}{formatSetClock(queueTotalSec)}</span>
+                    )}
+                  </span>
+                  {queue.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPlaylistExpanded((v) => !v)}
+                      aria-expanded={deckFocus}
+                      title={deckFocus ? 'Bring back input, faders and tuning' : 'Fold input, faders and tuning away so the deck gets the whole desk'}
+                      className={`${TOOL} !border-[#EDE5CF] !text-[#EDE5CF]`}
+                    >
+                      {deckFocus ? 'COLLAPSE' : 'EXPAND'}
+                    </button>
+                  )}
+                  <span className="ml-auto flex flex-wrap justify-end gap-1.5 max-md:w-full max-md:grid max-md:grid-cols-3 max-md:gap-2">
+                  {queue.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleRepeat}
+                      aria-label={repeatAll ? 'Repeat all: on' : 'Repeat all: off'}
+                      aria-pressed={repeatAll}
+                      className={`${TOOL} ${repeatAll ? '!bg-[#EDE5CF] !text-[#17140E] !border-[#EDE5CF] font-bold' : ''}`}
+                    >
+                      REPEAT
+                    </button>
+                  )}
+                  {fading ? (
+                    <span
+                      role="status"
+                      data-testid="fade-lock"
+                      title="Shuffle, remove, reorder, NEXT and CLEAR PLAYED come back when the fade ends"
+                      className="inline-flex items-center max-md:col-span-3 max-md:justify-center min-h-[28px] [@media(pointer:coarse)]:min-h-[44px] px-2 border border-[#FF9F1C] rounded-[5px] bg-[rgba(255,159,28,.13)] text-[#FFC877] font-mono text-[10px] tracking-[0.06em] whitespace-nowrap"
+                    >
+                      CROSSFADING · EDITS LOCKED
+                    </span>
+                  ) : queue.length > 0 && (
+                    <>
+                      <button type="button" onClick={handleShuffle} disabled={queue.length < 2} className={TOOL}>
+                        SHUFFLE
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearPlayed}
+                        disabled={playedCount === 0}
+                        title={playedCount ? `Remove the ${playedCount} tracks above the one playing` : 'No played tracks to remove'}
+                        className={`${TOOL} max-md:whitespace-normal`}
+                      >
+                        CLEAR PLAYED{playedCount > 0 && ` (${playedCount})`}
+                      </button>
+                      <button type="button" onClick={handleClearAll} disabled={queue.length === 0} className={TOOL}>
+                        REMOVE ALL
+                      </button>
+                    </>
+                  )}
+                  {fileInput('ADD FILES', false, `${TOOL} ${queue.length === 0 ? 'hidden' : `md:hidden lg:inline-flex ${deckFocus ? '' : 'xl:hidden'}`}`)}
+                  {fileInput('ADD FOLDER', true, `${TOOL} ${queue.length === 0 ? 'hidden' : `md:hidden lg:inline-flex ${deckFocus ? '' : 'xl:hidden'}`}`)}
+                  </span>
+                </div>
+
+                <div
+                  data-testid="deck-drop"
+                  onDragOver={handleDeckDragOver}
+                  onDragLeave={() => setDropActive(false)}
+                  onDrop={(e) => { void handleDeckDrop(e); }}
+                  className="flex-1 min-h-0 flex flex-col gap-2"
+                >
+                  {queue.length > 0 ? (
+                    <div className="flex-1 min-h-[152px] min-w-0 flex gap-3">
+                      <div className="flex-1 min-w-0 min-h-0 overflow-y-auto max-h-[60vh] lg:max-h-none max-md:max-h-none max-md:overflow-visible [scrollbar-gutter:stable]">
+                        <div aria-hidden="true" className={`sticky top-0 z-[1] ${deckFocus ? 'lg:hidden' : ''} max-md:hidden flex items-center gap-1.5 h-5 pl-1 pr-0.5 bg-[#2A2723] border-b border-[#8E8574] font-mono text-[10px] tracking-[0.04em] text-[#C2BDB1] whitespace-nowrap`}>
+                          <span className="w-2.5 shrink-0 [@media(pointer:coarse)]:hidden" />
+                          <span className="w-7 shrink-0 text-center [@media(pointer:coarse)]:hidden">#</span>
+                          <span className="flex-1 min-w-0 pl-1">TRACK</span>
+                          <span className="w-14 shrink-0 text-right" title="Estimated start times">AIRS AT</span>
+                          <span className="w-11 shrink-0 text-right">LENGTH</span>
+                          <span className="w-[26px] shrink-0 [@media(pointer:coarse)]:hidden" />
+                        </div>
+                        <ul aria-label="Playlist" className={`list-none m-0 p-0 ${deckFocus ? 'lg:[columns:4_340px] lg:[column-gap:24px] lg:[column-rule:1px_solid_rgba(142,133,116,.5)]' : ''}`}>
+                          {phoneHiddenAbove > 0 && (
+                            <li className="md:hidden">
+                              <PhoneCountLine n={phoneHiddenAbove} what="played above" total={queue.length} up onClick={() => setPlaylistExpanded(true)} />
+                            </li>
+                          )}
+                          {queue.map((t, i) => {
+                            const isCurrent = t.id === currentTrackId;
+                            const played = curIdx >= 0 && i < curIdx;
+                            const at = setTimes.startAt[i];
+                            const airs = played ? 'PLAYED' : at === null || at === undefined ? '--:--' : `~${formatClockTime(at, nowMs)}`;
+                            const canCue = !fading && i > Math.max(curIdx, 0) + 1;
+                            const len = durations[t.id] ? formatSetClock(durations[t.id]) : '--:--';
+                            const selected = selectedId === t.id;
+                            const onAir = isCurrent && (isLive || status === 'error');
+                            return (
+                              <li
+                                key={t.id}
+                                draggable={!fading}
+                                onDragStart={() => { dragSrcIdx.current = i; }}
+                                onDragOver={(e) => { e.preventDefault(); setDragOverIdx(i); }}
+                                onDrop={() => {
+                                  if (dragSrcIdx.current !== null) handleMoveTrack(dragSrcIdx.current, i);
+                                  dragSrcIdx.current = null;
+                                  setDragOverIdx(null);
+                                }}
+                                onDragEnd={() => { dragSrcIdx.current = null; setDragOverIdx(null); }}
+                                className={[
+                                  phoneRowHidden(i, t.id) ? 'max-md:hidden' : '',
+                                  'group relative break-inside-avoid flex items-center gap-1.5 h-[30px] max-md:h-auto max-md:min-h-[30px] max-md:flex-wrap [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-[44px] pl-1 pr-0.5 border-b border-white/[0.06] min-w-0',
+                                  isCurrent ? 'bg-[#46474C] rounded-[5px]' : '',
+                                  selected ? 'bg-[#A8D8EA]/[0.10] shadow-[inset_2px_0_0_#A8D8EA]' : '',
+                                  dragOverIdx === i && dragSrcIdx.current !== i ? 'border-t-2 border-t-[#EDE5CF]' : '',
+                                ].join(' ')}
+                              >
+                                <GripVertical className="w-2.5 h-3 shrink-0 text-[#C2BDB1] cursor-grab [@media(pointer:coarse)]:hidden" aria-hidden="true" />
+                                <button
+                                  type="button"
+                                  onClick={() => handleJumpTo(t.id)}
+                                  data-track-row={t.id}
+                                  aria-current={isCurrent ? 'true' : undefined}
+                                  aria-label={`Play ${t.name}`}
+                                  title="Play this track now"
+                                  className="group/play w-7 h-[30px] shrink-0 flex items-center justify-center rounded font-mono text-[10px] text-[#C2BDB1] tabular-nums bg-transparent hover:bg-[#EDE5CF] hover:text-[#17140E] [@media(pointer:coarse)]:hidden"
+                                >
+                                  {isCurrent && filePlaying ? (
+                                    <>
+                                      <Volume2 className="w-3 h-3 text-[#F4E2B8] [@media(hover:hover)]:group-hover/play:hidden" aria-hidden="true" />
+                                      <Play className="hidden [@media(hover:hover)]:group-hover/play:block w-3 h-3 fill-current" aria-hidden="true" />
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="group-hover/play:hidden [@media(pointer:coarse)]:hidden">{String(i + 1).padStart(2, '0')}</span>
+                                      <Play className="hidden group-hover/play:block [@media(pointer:coarse)]:block w-3 h-3 fill-current" aria-hidden="true" />
+                                    </>
+                                  )}
+                                </button>
+                                <span aria-hidden="true" className="hidden [@media(pointer:coarse)]:block w-6 shrink-0 text-center font-mono text-[10px] text-[#C2BDB1] tabular-nums">{String(i + 1).padStart(2, '0')}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedId((s) => (s === t.id ? null : t.id))}
+                                  data-track-name={t.id}
+                                  aria-pressed={selected}
+                                  title="Show details (does not play)"
+                                  className={[
+                                    'flex-1 min-w-0 flex items-center max-md:flex-col max-md:items-stretch max-md:justify-center min-h-7 [@media(pointer:coarse)]:min-h-11 px-1 text-left font-sans text-[13px] bg-transparent rounded cursor-pointer hover:bg-white/[0.06]',
+                                    isCurrent ? 'text-[#F5F1E8] font-semibold' : played ? 'text-[#C2BDB1]' : 'text-[#DCD7CC]',
+                                  ].join(' ')}
+                                >
+                                  <span className={`truncate max-md:whitespace-normal max-md:break-words max-md:leading-tight max-md:pt-1 ${selected ? '' : 'max-md:line-clamp-2'}`} title={t.name}>{t.name}</span>
+                                  <span data-testid="row-meta" aria-hidden="true" className="md:hidden pb-1 font-mono text-[11px] text-[#C2BDB1] tabular-nums">{`${airs} · ${len}`}</span>
+                                </button>
+                                {canCue && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCueNext(t.id)}
+                                    aria-label={`Play ${t.name} next`}
+                                    title="Play next (the latest NEXT pick plays first)"
+                                    className={`absolute right-[160px] max-md:right-[34px] top-1/2 -translate-y-1/2 h-[22px] px-[7px] bg-[#38393E] border border-[#9A9DA5] text-[#EDE5CF] font-mono text-[10px] tracking-[0.08em] rounded whitespace-nowrap shadow-[0_0_0_4px_#24211E] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!bg-[#EDE5CF] hover:!text-[#17140E] transition-opacity [@media(pointer:coarse)]:hidden`}
+                                  >
+                                    NEXT
+                                  </button>
+                                )}
+                                <span
+                                  data-testid="airs-at"
+                                  title={played ? 'Already played' : at == null ? 'Start time unknown' : 'Estimated start time'}
+                                  className={`w-14 shrink-0 max-md:hidden text-right font-mono tabular-nums ${played ? 'text-[10px] text-[#B4AB9A]' : isCurrent ? 'text-[11px] text-[#F4E2B8]' : at == null ? 'text-[11px] text-[#C2BDB1]' : 'text-[11px] text-[#A8D8EA]'}`}
+                                >
+                                  {airs}
+                                </span>
+                                <span className="w-11 shrink-0 max-md:hidden text-right font-mono text-[11px] text-[#C2BDB1] tabular-nums">
+                                  {len}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveTrack(t.id)}
+                                  disabled={fading}
+                                  title="Remove"
+                                  aria-label={`Remove ${t.name}`}
+                                  className="shrink-0 w-[26px] h-[26px] [@media(pointer:coarse)]:hidden p-0 bg-transparent border-0 text-[#C2BDB1] font-mono text-[13px] leading-none hover:enabled:text-[#FF8A84] disabled:opacity-30 disabled:cursor-not-allowed"
+                                >
+                                  &#10005;
+                                </button>
+                                {selected && (
+                                  // Touch rows carry no play / NEXT / remove buttons: a thumb scrolling the list must never
+                                  // cut or silence the show. A tapped name opens this line instead. Mouse users keep the row buttons.
+                                  <div data-testid="row-actions" className="basis-full [@media(pointer:fine)]:hidden flex flex-col gap-2 pl-1 pb-2">
+                                    <div className="flex flex-wrap gap-2">
+                                      {!onAir && (
+                                        <button type="button" onClick={() => { setSelectedId(null); handleJumpTo(t.id); }} aria-label={`Play ${t.name} now`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NOW</button>
+                                      )}
+                                      {canCue && (
+                                        <button type="button" onClick={() => handleCueNext(t.id)} aria-label={`Cue ${t.name} to play next`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NEXT</button>
+                                      )}
+                                      {!onAir && (
+                                        <button type="button" onClick={() => handleRemoveTrack(t.id)} disabled={fading} aria-label={`Remove ${t.name} from the set`} className={`${ACTBTN} ml-auto text-[#FF8A84] disabled:opacity-30`}>REMOVE</button>
+                                      )}
+                                    </div>
+                                    {(metaTags.artist || metaTags.album || metaTags.year) && (
+                                      <p className="m-0 font-sans text-[12px] text-[#DCD7CC]">
+                                        {[metaTags.artist, metaTags.album, metaTags.year].filter(Boolean).join(' · ')}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                          {phoneHiddenBelow > 0 && (
+                            <li className="md:hidden">
+                              <PhoneCountLine n={phoneHiddenBelow} what="more below" total={queue.length} onClick={() => setPlaylistExpanded(true)} />
+                            </li>
+                          )}
+                        </ul>
+                      </div>
+
+                      <div className={`hidden md:flex ${deckFocus ? 'lg:hidden' : 'lg:hidden xl:flex'} flex-col gap-2.5 w-[200px] xl:w-[260px] shrink-0 min-h-0`}>
+                        {metaTrack && (
+                          <section aria-label="Track info" className="shrink min-h-0 overflow-hidden flex flex-col gap-2 p-2.5 bg-[#141518] border border-[#8E8574] rounded-md">
+                            <div className="shrink-0 flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10px] tracking-[0.16em] font-bold text-[#F4E2B8]">{metaHead}</span>
+                              <span className="font-mono text-[10px] text-[#C2BDB1] tabular-nums">
+                                {durations[metaTrack.id] ? formatSetClock(durations[metaTrack.id]) : '--:--'}
+                              </span>
+                            </div>
+                            <div
+                              className="shrink min-h-0 self-center w-full max-w-[240px] aspect-square [@media(max-height:820px)]:hidden rounded border border-[#8E8574] overflow-hidden flex items-center justify-center"
+                              style={{ background: 'radial-gradient(circle,#3A1A5C,#140B26 55%,#05040A)', boxShadow: '0 6px 18px rgba(0,0,0,.45)' }}
+                            >
+                              {metaArt ? (
+                                <img src={metaArt} alt={`Cover art for ${metaTrack.name}`} className="w-full h-full object-cover" />
+                              ) : (
+                                <Disc3
+                                  className={`w-1/3 h-1/3 text-[#F4E2B8] ${metaIsCurrent && filePlaying ? 'animate-spin' : ''}`}
+                                  aria-hidden="true"
+                                  strokeWidth={1.2}
+                                  style={{ animationDuration: '3s' }}
+                                />
+                              )}
+                            </div>
+                            <dl data-testid="now-tags" className="shrink-0 min-w-0 m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 items-baseline">
+                              <dt className={META_DT}>TITLE</dt>
+                              <dd className="m-0 font-sans text-[13px] font-semibold text-[#F5F1E8] truncate" title={metaTrack.name}>{metaTrack.name}</dd>
+                              {metaTags.artist && (<><dt className={META_DT}>ARTIST</dt><dd className={META_DD}>{metaTags.artist}</dd></>)}
+                              {metaTags.album && (<><dt className={META_DT}>ALBUM</dt><dd className={META_DD}>{metaTags.album}</dd></>)}
+                              {metaTags.year && (<><dt className={META_DT}>YEAR</dt><dd className={META_DD}>{metaTags.year}</dd></>)}
+                              <dt className={META_DT}>FILE</dt>
+                              <dd className="m-0 font-mono text-[11px] text-[#DCD7CC] truncate">{describeFile(metaTrack.file)}</dd>
+                            </dl>
+                          </section>
+                        )}
+                        <div
+                          className={[
+                            'flex-1 min-h-[88px] flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-md border-2 text-center transition-colors',
+                            dropActive ? 'border-solid border-[#F4E2B8] bg-[rgba(244,226,184,.08)] text-[#F4E2B8]' : 'border-dashed border-[rgba(194,189,177,.45)] bg-black/[0.12] text-[#C2BDB1]',
+                            addLocked ? 'opacity-45' : '',
+                          ].join(' ')}
+                          title="Drop audio files or a folder here, or use FILES / FOLDER. Added to the end of the set. Files stay on this device."
+                        >
+                          <Upload className="shrink-0 w-5 h-5 [@media(max-height:820px)]:hidden" aria-hidden="true" strokeWidth={1.8} />
+                          <span className="font-mono text-[11px] tracking-[0.1em] font-bold">
+                            {isLive ? 'DROP AUDIO HERE' : 'DROP AUDIO FILES OR A FOLDER HERE'}
+                          </span>
+                          {!isLive && <span className="font-sans text-[11px] text-[#C2BDB1]">added to the end · files stay on this device</span>}
+                          <span className="flex gap-1.5 flex-wrap justify-center">
+                            {fileInput('FILES', false, DBTN)}
+                            {fileInput('FOLDER', true, DBTN)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className={`${HINT} shrink-0`}>Add audio files to build a set, or broadcast a live input only.</p>
+                      <div
+                        className={[
+                          'flex-1 min-h-[140px] flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-md border-2 text-center transition-colors',
+                          dropActive ? 'border-solid border-[#F4E2B8] bg-[rgba(244,226,184,.08)] text-[#F4E2B8]' : 'border-dashed border-[rgba(194,189,177,.45)] bg-black/[0.12] text-[#C2BDB1]',
+                          addLocked ? 'opacity-45' : '',
+                        ].join(' ')}
+                      >
+                        <Upload className="w-5 h-5" aria-hidden="true" strokeWidth={1.8} />
+                        <span className="hidden md:block font-mono text-[11px] tracking-[0.14em] font-bold">DROP AUDIO FILES OR A FOLDER HERE</span>
+                        <span className="font-sans text-[11px] text-[#C2BDB1]">Plays from your device. Nothing is uploaded.</span>
+                        <span className="flex gap-1.5 flex-wrap justify-center">
+                          {fileInput('FILES', false, DBTN)}
+                          {fileInput('FOLDER', true, DBTN)}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                  {queue.length > 0 && (
+                    <p className="md:hidden font-sans text-[11px] text-[#C2BDB1]">Plays from your device. Nothing is uploaded.</p>
+                  )}
+                  {setLine && (
+                    <p data-testid="set-line" className="shrink-0 m-0 flex items-center gap-2 px-2 py-1.5 bg-[#141518] border border-[#8E8574] rounded font-mono text-[11px] tracking-[0.08em] text-[#F5F1E8] tabular-nums truncate max-md:items-start">
+                      <span className="shrink-0 text-[#A8D8EA]">SET</span><span className="min-w-0 truncate max-md:whitespace-normal">{setLine}</span>
                     </p>
                   )}
                 </div>
               </div>
-              {/* Scrub bar. Native range input, so drag / touch / arrows / Home / End and the
-                  slider role all come for free. The seek commits on release (see `scrub`). */}
-              {position.dur > 0 && (
+            </Rack>
+
+            {/* RIGHT: broadcast tuning */}
+            <Rack
+              label="Processor"
+              strip="#8C6E44"
+              tag="PROC"
+              title="BROADCAST TUNING"
+              className={`${deckFocus ? '!hidden' : ''} order-3 lg:order-none lg:overflow-y-auto`}
+            >
+              <label className="flex items-center gap-2.5 min-h-[30px] font-mono text-[11px] tracking-[0.1em] text-[#F5F1E8] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoPilot}
+                  onChange={(e) => handleAutoPilot(e.target.checked)}
+                  className="w-4 h-4 accent-[#EDE5CF]"
+                />
+                <span className="flex flex-col gap-0.5 whitespace-nowrap">
+                  AUTO-PILOT
+                  <span className="font-sans text-[12px] tracking-normal text-[#C2BDB1]">(auto-tunes quality to your line)</span>
+                </span>
+              </label>
+              {autoPilot && (
+                <p className={`${HINT} [@media(max-height:700px)]:hidden`}>
+                  Continuously tunes the bitrate to your connection while you broadcast, in real time.
+                  No need to stop and restart. You see it move in the readout below when live.
+                </p>
+              )}
+
+              <div className={`flex flex-col gap-1.5 ${autoPilot ? '[&>[role=group]]:opacity-40 pointer-events-none select-none' : ''}`}>
+                <span className={LABEL}>
+                  QUALITY {autoPilot && <span className="tracking-normal">(managed by AUTO-PILOT)</span>}
+                </span>
+                <div className={SEGS} role="group" aria-label="Audio quality">
+                  {(['stable', 'balanced', 'hq'] as QualityKey[]).map((k) => (
+                    <button key={k} type="button" onClick={() => handleQualityChange(k)} aria-pressed={quality === k} className={segBtn(quality === k)}>
+                      {QUALITY_LABELS[k]}
+                    </button>
+                  ))}
+                </div>
+                {!autoPilot && isLive && <span className={HINT}>Applies live. No restart needed.</span>}
+                <span className={LABEL}>CHANNELS</span>
+                <div className={SEGS} role="group" aria-label="Channels">
+                  {([['STEREO', true], ['MONO', false]] as const).map(([label, val]) => (
+                    <button key={label} type="button" onClick={() => setStereoMode(val)} aria-pressed={stereoMode === val} className={segBtn(stereoMode === val)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {isLive && (
+                  <span className={HINT}>Switching stereo / mono takes effect on your next GO LIVE only. Bitrate adapts live.</span>
+                )}
+              </div>
+
+              {/* Listener buffer — always available; the main anti-cut lever */}
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>LISTENER BUFFER {bufferSec.toFixed(1)}s</span>
                 <input
                   type="range"
-                  min={0}
-                  max={Math.floor(position.dur)}
-                  step={1}
-                  value={Math.floor(scrub ?? position.cur)}
-                  onChange={(e) => setScrub(Number(e.target.value))}
-                  onPointerUp={commitScrub}
-                  onKeyUp={commitScrub}
-                  onBlur={commitScrub}
-                  className="w-full min-h-[44px] console-slider"
-                  aria-label="Seek within track"
-                  aria-valuetext={formatClock(scrub ?? position.cur)}
+                  min={1}
+                  max={10}
+                  step={0.1}
+                  value={bufferSec}
+                  onChange={(e) => handleBufferChange(Number(e.target.value))}
+                  className="w-full h-6 accent-[#EDE5CF] [@media(pointer:coarse)]:h-11"
+                  aria-label="Listener buffer seconds"
                 />
-              )}
-            </>
-          ) : (
-            <p className="font-mono text-xs text-muted-foreground">Live input (mic / device)</p>
-          )}
+                <span className={`${HINT} [@media(max-height:700px)]:hidden`}>
+                  Higher = fewer cuts but more delay (and occasional speed-up "warp" on bursts).
+                  Lower = tighter timing but more risk of cuts. Tune to taste.
+                </span>
+              </label>
 
-          {/* What listeners see of now-playing (track + art). */}
-          <div className="flex items-center gap-2 flex-wrap mt-1">
-            <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
-              SHOW TO LISTENERS
-            </span>
-            <div className="flex border border-border w-fit" role="group" aria-label="Now playing visibility">
-              {([['OFF', 'off'], ['ALWAYS', 'always'], ['PEEK', 'peek']] as const).map(([label, val]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => handleNpMode(val)}
-                  aria-pressed={npMode === val}
-                  className={[
-                    'font-mono text-[10px] tracking-widest px-3 min-h-[44px] transition-colors',
-                    npMode === val ? 'bg-primary/20 text-foreground' : 'text-muted-foreground hover:bg-primary/10',
-                  ].join(' ')}
-                >
-                  {label}
+              {/* Persist buffer + crossfade as the opening defaults for future broadcasts. */}
+              <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1">
+                <button type="button" onClick={handleSaveDefaults} disabled={!defaultsDirty} data-testid="save-defaults-btn" className={BTN}>
+                  SAVE AS MY DEFAULT
                 </button>
-              ))}
-            </div>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              {npMode === 'peek' ? 'Pops in 30s each minute + on track change.' : npMode === 'off' ? 'Hidden from listeners.' : 'Always visible to listeners.'}
-            </span>
+                <span className={HINT}>
+                  {defaultsDirty
+                    ? 'Save current values as the default for future broadcasts.'
+                    : `Default: ${savedPrefs.bufferSec.toFixed(1)}s buffer, ${savedPrefs.crossfadeSec}s fade.`}
+                </span>
+              </div>
+            </Rack>
           </div>
-          {deckRef.current.next && (
-            <p className="font-mono text-[11px] text-muted-foreground truncate">
-              <span>NEXT </span>
-              {deckRef.current.next.name}
-            </p>
-          )}
-          <span className="font-mono text-[10px] tracking-widest text-muted-foreground mt-1">
-            OUTPUT LEVEL
-          </span>
-          <LevelMeter getAnalysis={() => mixerRef.current?.analysis ?? null} />
-          <div className="flex items-center justify-between">
-            <p className="font-mono text-xs text-muted-foreground flex items-center gap-1">
-              LISTENERS:{' '}
-              <motion.span
-                key={listenerCount}
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2 }}
+        </div>
+      </div>
+
+      {/* Broadcast bar: lamp, live readout or title, and the one primary action. Pinned to the
+          bottom so GO LIVE / END is always in reach. */}
+      <div
+        className="sticky bottom-0 z-10 shrink-0 flex flex-col rounded-[5px] border border-[#8E8574] border-x-[6px] md:border-x-[14px] border-x-[#4E301B] pb-[env(safe-area-inset-bottom)]"
+        style={{ background: 'linear-gradient(180deg,#34302B,#26231F)', boxShadow: '0 -6px 20px rgba(0,0,0,.35)' }}
+      >
+        <div className="grid grid-cols-1 md:[grid-template-columns:clamp(190px,15vw,240px)_minmax(0,1fr)_clamp(230px,18vw,280px)] gap-3 md:gap-[clamp(14px,1.6vw,26px)] items-center px-2.5 py-2 md:px-3">
+          <div aria-hidden="true" className={`hidden md:flex flex-col justify-center gap-1 w-full min-h-[46px] px-3.5 py-1.5 rounded-sm ${LAMP[lampKind]}`} style={lampKind === 'err' ? { background: 'repeating-linear-gradient(135deg,rgba(217,43,37,.16) 0 10px,transparent 10px 20px)' } : undefined}>
+            <span className="flex items-center gap-3 font-display font-bold text-[18px] tracking-[0.18em]">
+              <span className={`inline-block w-2.5 h-2.5 rounded-full bg-current ${isLive ? 'animate-pulse' : 'opacity-60'}`} />
+              {lampText}
+            </span>
+            {lampSub && <span className="font-mono text-[10px] tracking-[0.14em]">{lampSub}</span>}
+          </div>
+
+          <div className="min-w-0">
+            {confirmEnd ? (
+              <div role="alertdialog" aria-labelledby="end-q" className="flex items-center flex-wrap gap-3.5 border-2 border-[#FF8A84] bg-[rgba(217,43,37,.16)] px-3 py-1.5 rounded-[5px]">
+                <button
+                  type="button"
+                  onClick={() => { setConfirmEnd(false); void handleEnd(); }}
+                  data-testid="end-confirm-btn"
+                  className="min-h-[40px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 flex items-center gap-2 bg-[#0B0B0E] text-[#FF8A84] border-2 border-[#FF8A84] font-display text-[14px] font-bold tracking-[0.08em] whitespace-nowrap rounded-[5px]"
+                >
+                  <Square className="w-[18px] h-[18px] fill-current" aria-hidden="true" />
+                  YES, END BROADCAST
+                </button>
+                <p id="end-q" className="m-0 font-sans text-[14px] leading-[1.4] text-[#F5F1E8]">
+                  <b>End the broadcast for all listeners?</b>
+                  <br />
+                  <span className="text-[13px] text-[#DCD7CC]">Nothing has ended yet. The show stays on air until you confirm.</span>
+                </p>
+              </div>
+            ) : isLive ? (
+              <div className="flex flex-col max-md:flex-row max-md:items-center gap-1.5 max-md:gap-3">
+                <div className="max-md:hidden flex items-baseline justify-between gap-x-2.5 flex-wrap">
+                  <span className="[@media(max-height:820px)]:hidden font-mono text-[11px] tracking-[0.18em] text-[#C2BDB1]">OUTPUT LEVEL</span>
+                </div>
+                <div className="max-md:flex-1 max-md:min-w-[56px]">
+                  <LevelMeter getAnalysis={() => mixerRef.current?.analysis ?? null} />
+                </div>
+                <div className="flex items-center flex-wrap gap-x-[18px] gap-y-1 font-mono text-[12px] text-[#C2BDB1]">
+                  <span className="flex items-center gap-1">
+                    LISTENERS:{' '}
+                    <motion.span
+                      key={listenerCount}
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="text-[#F5F1E8]"
+                    >
+                      {listenerCount}
+                    </motion.span>
+                  </span>
+                  <span className="flex items-center gap-1 tabular-nums">
+                    {(() => {
+                      const bars = currentBitrate && activeCeiling
+                        ? Math.max(0, Math.min(5, Math.round((currentBitrate / activeCeiling) * 5)))
+                        : 0;
+                      return (
+                        <svg width="18" height="12" viewBox="0 0 18 12" className="inline-block mr-1 align-middle" aria-hidden="true">
+                          {[0, 1, 2, 3, 4].map((i) => (
+                            <rect key={i} x={i * 4} y={12 - (i + 1) * 2} width={3} height={(i + 1) * 2} rx={0.5} fill={i < bars ? '#EDE5CF' : 'rgba(194,189,177,.2)'} />
+                          ))}
+                        </svg>
+                      );
+                    })()}
+                    {autoPilot && <span className="text-[#EDE5CF]">AUTO </span>}
+                    <span className="text-[#F5F1E8]">{currentBitrate ? `${currentBitrate} kbps` : '-- kbps'}</span>
+                    {isBitrateAdapting(currentBitrate, activeCeiling) && <span className="text-[#FF9F1C]"> (adapting)</span>}
+                    {broadcastLoss > 0 && (
+                      <span className={broadcastLoss > 0.05 ? 'text-[#FF8A84]' : 'text-[#FF9F1C]'}>
+                        {' '}{(broadcastLoss * 100).toFixed(1)}% loss
+                      </span>
+                    )}
+                  </span>
+                  <span className="max-md:hidden min-w-0 truncate" title={title || 'Untitled'}>
+                    TITLE <span className="text-[#F5F1E8]">{title || 'Untitled'}</span>
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {orphanedLive && (
+                  <div role="alert" className="flex items-center flex-wrap gap-3 border-2 border-dashed border-[#FF9F1C] bg-[rgba(255,159,28,.13)] px-3 py-2 rounded-[5px]">
+                    <p className="m-0 flex-1 min-w-[14rem] font-sans text-[12px] leading-[1.4] text-[#FFC877]">
+                      This station is still marked LIVE from a previous session, but this device is not
+                      broadcasting (a refresh or closed tab can cause this). End it to clear the signal,
+                      then GO LIVE again.
+                    </p>
+                    <button type="button" onClick={handleEnd} data-testid="force-end-btn" className={`${BTN} !border-[#FF9F1C] !text-[#FFC877]`}>
+                      END PREVIOUS BROADCAST
+                    </button>
+                  </div>
+                )}
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>BROADCAST TITLE</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={title}
+                    onChange={(e) => { titleEditedRef.current = true; prefilledRef.current = null; setTitle(e.target.value); }}
+                    placeholder="Subspace Radio Live"
+                    disabled={isBusy}
+                    className={`${INPUT} w-full`}
+                  />
+                  {suggestedTitle && title === suggestedTitle.title && prefilledRef.current === title && (
+                    <span className="font-mono text-[11px] text-[#A8D8EA]">From schedule: {suggestedTitle.title} · {suggestedTitle.when}</span>
+                  )}
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isLive && !confirmEnd && (
+              // Phones: the controls a host needs mid-show ride in the pinned bar, so they are in reach
+              // wherever the long track list is scrolled. Volume steps instead of a slider a stray tap could jump.
+              <div className="md:hidden shrink-0 flex items-center gap-1.5">
+                <TransportBtn onClick={handleDeckPlayPause} label="Play or pause the deck" disabled={queue.length === 0 && !filePlaying}>
+                  {filePlaying ? <Pause className="w-[15px] h-[15px]" aria-hidden="true" /> : <Play className="w-[15px] h-[15px]" aria-hidden="true" />}
+                </TransportBtn>
+                <TransportBtn onClick={handleDeckNext} label="Skip to next track" disabled={queue.length === 0}>
+                  <SkipForward className="w-[15px] h-[15px]" aria-hidden="true" />
+                </TransportBtn>
+                <div role="group" aria-label="File volume" className="flex items-center">
+                  <TransportBtn onClick={() => handleTrackGainChange('file', stepGain(fileGain, -0.1))} label="File volume down" disabled={queue.length === 0}>
+                    <Minus className="w-4 h-4" aria-hidden="true" />
+                  </TransportBtn>
+                  <span data-testid="bar-file-gain" className="w-10 flex flex-col items-center font-mono tabular-nums leading-tight">
+                    <span className="text-[10px] text-[#C2BDB1]">FILE</span>
+                    <span className="text-[12px] text-[#F5F1E8]">{Math.round(fileGain * 100)}%</span>
+                  </span>
+                  <TransportBtn onClick={() => handleTrackGainChange('file', stepGain(fileGain, 0.1))} label="File volume up" disabled={queue.length === 0}>
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                  </TransportBtn>
+                </div>
+                <span aria-hidden="true" className="w-px self-stretch ml-1.5 bg-[#8E8574]" />
+              </div>
+            )}
+            {confirmEnd ? (
+              <button type="button" onClick={() => setConfirmEnd(false)} className={`${PRIM} ${PRIM_GO}`}>
+                KEEP BROADCASTING
+              </button>
+            ) : (status === 'idle' || status === 'starting' || status === 'error') ? (
+              <button
+                type="button"
+                onClick={handleGoLive}
+                disabled={isBusy}
+                data-testid="go-live-btn"
+                className={`${PRIM} ${orphanedLive ? PRIM_QUIET : PRIM_GO}`}
               >
-                {listenerCount}
-              </motion.span>
-            </p>
-            <p className="font-mono text-xs text-muted-foreground tabular-nums flex items-center gap-1">
-              {(() => {
-                const bars = currentBitrate && activeCeiling
-                  ? Math.max(0, Math.min(5, Math.round((currentBitrate / activeCeiling) * 5)))
-                  : 0;
-                return (
-                  <svg width="18" height="12" viewBox="0 0 18 12" className="inline-block mr-1 align-middle" aria-hidden="true">
-                    {[0, 1, 2, 3, 4].map((i) => (
-                      <rect
-                        key={i}
-                        x={i * 4}
-                        y={12 - (i + 1) * 2}
-                        width={3}
-                        height={(i + 1) * 2}
-                        rx={0.5}
-                        className={i < bars ? 'fill-primary' : 'fill-muted-foreground/20'}
-                      />
-                    ))}
-                  </svg>
-                );
-              })()}
-              {autoPilot && <span className="text-primary">AUTO </span>}
-              {currentBitrate ? `${currentBitrate} kbps` : '-- kbps'}
-              {isBitrateAdapting(currentBitrate, activeCeiling) && (
-                <span className="text-amber-400"> (adapting)</span>
-              )}
-              {broadcastLoss > 0 && (
-                <span className={broadcastLoss > 0.05 ? 'text-red-400' : 'text-amber-400'}>
-                  {' '}{(broadcastLoss * 100).toFixed(1)}% loss
-                </span>
-              )}
-            </p>
+                {status === 'starting' ? 'CONNECTING...' : 'GO LIVE'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmEnd(true)}
+                disabled={isBusy}
+                data-testid="end-btn"
+                className={`${PRIM} ${PRIM_END} min-w-0 max-md:px-2 max-md:max-w-[160px] max-md:ml-auto`}
+              >
+                <Square className="w-[18px] h-[18px] fill-current max-md:hidden" aria-hidden="true" />
+                {status === 'ending' ? 'ENDING...' : <>END<span className="max-md:hidden"> BROADCAST</span></>}
+              </button>
+            )}
           </div>
         </div>
-      )}
-
-      {/* Broadcast title */}
-      {status === 'live' ? (
-        <p className="font-mono text-xs text-muted-foreground">
-          <span className="text-muted-foreground/50">TITLE </span>
-          {title || 'Untitled'}
-        </p>
-      ) : (
-        <label className="flex flex-col gap-1">
-          <span className="font-mono text-[11px] tracking-widest text-muted-foreground">
-            BROADCAST TITLE
-          </span>
-          <input
-            type="text"
-            maxLength={80}
-            value={title}
-            onChange={(e) => { titleEditedRef.current = true; prefilledRef.current = null; setTitle(e.target.value); }}
-            placeholder="Subspace Radio Live"
-            disabled={isBusy}
-            className="bg-transparent border border-border rounded px-3 py-2 font-mono text-sm focus:outline-none focus:ring-1 focus:ring-primary min-h-[44px] disabled:opacity-50"
-          />
-          {suggestedTitle && title === suggestedTitle.title && prefilledRef.current === title && (
-            <span className="font-mono text-[11px] text-[#26C6DA]">From schedule: {suggestedTitle.title} · {suggestedTitle.when}</span>
-          )}
-        </label>
-      )}
-
-      {/* Device select */}
-      <div className="flex flex-col gap-2 pt-5 border-t border-border/50">
-        <span className="font-mono text-[11px] tracking-widest text-muted-foreground">
-          AUDIO INPUT
-        </span>
-        <span className="font-mono text-[10px] text-muted-foreground/70">
-          Microphone, or a virtual device from Traktor / Rekordbox.
-        </span>
-        {!audioReady ? (
-          <button
-            type="button"
-            onClick={requestAudioAccess}
-            disabled={requestingAccess}
-            data-testid="enable-audio-btn"
-            className="font-mono text-xs tracking-widest border border-primary px-4 min-h-[44px] hover:bg-primary/10 disabled:opacity-40 transition-colors"
-          >
-            {requestingAccess ? 'REQUESTING...' : 'ENABLE AUDIO ACCESS'}
-          </button>
-        ) : (
-          <div className="flex gap-2">
-            <select
-              value={selectedDeviceId}
-              onChange={(e) => setSelectedDeviceId(e.target.value)}
-              disabled={status === 'live' || isBusy}
-              aria-label="Audio input device"
-              className="flex-1 bg-transparent border border-border rounded px-3 font-mono text-xs min-h-[44px] disabled:opacity-50"
-            >
-              {devices.map((d) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-            <GainSlider
-              label="GAIN"
-              value={deviceGain}
-              onChange={(v) => handleTrackGainChange('device', v)}
-            />
-          </div>
-        )}
-        {/* Input level — shown once audio access is granted, before going live */}
-        {audioReady && status !== 'live' && (
-          <div className="flex flex-col gap-2">
-            <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
-              INPUT LEVEL
-            </span>
-            <PreviewMeter deviceId={selectedDeviceId} />
-          </div>
-        )}
-        {status === 'live' && (deviceConnected || (audioReady && selectedDeviceId)) && (
-          <button
-            type="button"
-            onClick={handleToggleInput}
-            data-testid="toggle-input-btn"
-            className={[
-              'font-mono text-[10px] tracking-widest px-3 min-h-[44px] border w-fit transition-colors',
-              deviceConnected
-                ? 'border-destructive text-destructive hover:bg-destructive/10'
-                : 'border-primary text-primary hover:bg-primary/10',
-            ].join(' ')}
-          >
-            {deviceConnected ? 'DISCONNECT INPUT' : 'CONNECT INPUT'}
-          </button>
-        )}
       </div>
-
-      {/* Broadcast tuning: auto-pilot, manual quality/channels, listener buffer */}
-      <div className="flex flex-col gap-3 pt-5 border-t border-border/50">
-        <span className="font-mono text-[11px] tracking-widest text-muted-foreground">
-          BROADCAST TUNING
-        </span>
-
-        <label className="flex items-center gap-2 font-mono text-[11px] cursor-pointer min-h-[44px]">
-          <input
-            type="checkbox"
-            checked={autoPilot}
-            onChange={(e) => handleAutoPilot(e.target.checked)}
-            className="w-5 h-5 accent-primary"
-          />
-          AUTO-PILOT
-          <span className="text-[10px] text-muted-foreground">(auto-tunes quality to your line)</span>
-        </label>
-        {autoPilot && (
-          <p className="font-mono text-[10px] text-muted-foreground leading-relaxed">
-            Continuously tunes the bitrate to your connection while you broadcast, in real time.
-            No need to stop and restart. You see it move in the readout below when live.
-          </p>
-        )}
-
-        <div className={autoPilot ? 'opacity-40 pointer-events-none select-none' : ''}>
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-1">
-              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
-                QUALITY {autoPilot && <span className="text-[9px]">(managed by AUTO-PILOT)</span>}
-              </span>
-              <div className="flex border border-border w-fit" role="group" aria-label="Audio quality">
-                {(['stable', 'balanced', 'hq'] as QualityKey[]).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => handleQualityChange(k)}
-                    aria-pressed={quality === k}
-                    className={[
-                      'font-mono text-[10px] tracking-widest px-3 min-h-[44px] transition-colors',
-                      quality === k
-                        ? 'bg-primary/20 text-foreground'
-                        : 'text-muted-foreground hover:bg-primary/10',
-                    ].join(' ')}
-                  >
-                    {QUALITY_LABELS[k]}
-                  </button>
-                ))}
-              </div>
-              {!autoPilot && status === 'live' && (
-                <span className="font-mono text-[10px] text-primary/80">
-                  Applies live. No restart needed.
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">CHANNELS</span>
-              <div className="flex border border-border w-fit" role="group" aria-label="Channels">
-                {([['STEREO', true], ['MONO', false]] as const).map(([label, val]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => setStereoMode(val)}
-                    aria-pressed={stereoMode === val}
-                    className={[
-                      'font-mono text-[10px] tracking-widest px-3 min-h-[44px] transition-colors',
-                      stereoMode === val
-                        ? 'bg-primary/20 text-foreground'
-                        : 'text-muted-foreground hover:bg-primary/10',
-                    ].join(' ')}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {status === 'live' && (
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  Switching stereo / mono takes effect on your next GO LIVE only. Bitrate adapts live.
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Listener buffer — always available; the main anti-cut lever */}
-        <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
-            LISTENER BUFFER {bufferSec.toFixed(1)}s
-          </span>
-          <input
-            type="range"
-            min={1}
-            max={10}
-            step={0.1}
-            value={bufferSec}
-            onChange={(e) => handleBufferChange(Number(e.target.value))}
-            className="min-h-[44px] console-slider w-full"
-            aria-label="Listener buffer seconds"
-          />
-          <span className="font-mono text-[10px] text-muted-foreground">
-            Higher = fewer cuts but more delay (and occasional speed-up "warp" on bursts).
-            Lower = tighter timing but more risk of cuts. Tune to taste.
-          </span>
-        </label>
-
-        {/* Persist buffer + crossfade as the opening defaults for future broadcasts. */}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleSaveDefaults}
-            disabled={!defaultsDirty}
-            data-testid="save-defaults-btn"
-            className="font-mono text-[10px] tracking-widest border border-border px-3 min-h-[44px] hover:bg-primary/10 disabled:opacity-40 transition-colors"
-          >
-            SAVE AS MY DEFAULT
-          </button>
-          <span className="font-mono text-[10px] text-muted-foreground">
-            {defaultsDirty
-              ? 'Save current values as the default for future broadcasts.'
-              : `Default: ${savedPrefs.bufferSec.toFixed(1)}s buffer, ${savedPrefs.crossfadeSec}s fade.`}
-          </span>
-        </div>
-      </div>
-
-      {/* GO LIVE / END — single primary action, pinned to the bottom of the console. */}
-      <div className="sticky bottom-0 -mx-6 -mb-6 px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-background/85 backdrop-blur border-t border-border">
-        {(status === 'idle' || status === 'starting' || status === 'error') ? (
-          <button
-            onClick={handleGoLive}
-            disabled={isBusy}
-            data-testid="go-live-btn"
-            className="w-full font-mono text-sm font-bold tracking-[0.3em] bg-primary text-primary-foreground px-6 min-h-[52px] rounded hover:bg-primary/90 disabled:opacity-40 transition-colors"
-          >
-            {status === 'starting' ? 'CONNECTING...' : 'GO LIVE'}
-          </button>
-        ) : (
-          <button
-            onClick={handleEnd}
-            disabled={isBusy}
-            data-testid="end-btn"
-            className="w-full font-mono text-sm font-bold tracking-[0.3em] bg-destructive text-destructive-foreground px-6 min-h-[52px] rounded hover:bg-destructive/90 disabled:opacity-40 transition-colors"
-          >
-            {status === 'ending' ? 'ENDING...' : 'END BROADCAST'}
-          </button>
-        )}
-      </div>
-
     </section>
   );
 }
 
-// Pre-broadcast monitor: opens the selected device to show input level before going live.
-// Stops automatically when unmounted (before HostMixer opens the same device).
+const META_DT = 'font-mono text-[10px] tracking-[0.12em] text-[#C2BDB1]';
+const META_DD = 'm-0 font-sans text-[12px] text-[#DCD7CC] truncate';
+
+function describeFile(file: File): string {
+  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toUpperCase() : 'AUDIO';
+  return file.size ? `${ext} · ${(file.size / 1e6).toFixed(1)} MB` : ext;
+}
+
+function Rack({
+  label,
+  strip,
+  tag,
+  title,
+  className = '',
+  children,
+}: {
+  label: string;
+  strip: string;
+  tag?: string;
+  title?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={label}
+      className={`flex flex-col gap-2 px-3 py-2.5 min-h-0 min-w-0 overflow-x-hidden rounded-[5px] border border-[#8E8574] ${className}`}
+      style={{ background: 'linear-gradient(180deg,#2F2B27,#24211E)', boxShadow: 'inset 0 1px 0 rgba(244,226,184,.10)' }}
+    >
+      <div aria-hidden="true" className="shrink-0 h-1 -mx-3 -mt-2.5 mb-0.5 rounded-t-[5px]" style={{ background: strip }} />
+      {tag && (
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="font-mono text-[11px] px-1.5 py-0.5 border border-[#9A9DA5] text-[#C2BDB1] rounded-[3px] whitespace-nowrap">
+            {tag}
+          </span>
+          {title && <span className="font-mono text-[11px] tracking-[0.16em] font-bold text-[#F5F1E8]">{title}</span>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+// A vertical channel fader. The range input is laid out horizontally and rotated, sized from its
+// track box through container units, which is what keeps it the full height of the bay.
+function Fader({
+  name,
+  label,
+  value,
+  min,
+  max,
+  step,
+  scale,
+  unity = false,
+  amber = false,
+  display,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  scale: readonly { t: string; hot?: boolean }[];
+  unity?: boolean;
+  amber?: boolean;
+  display: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <label className="flex flex-col items-center gap-1 flex-1 min-w-0 min-h-0">
+      <span className="font-mono text-[10px] tracking-[0.04em] text-[#F5F1E8] whitespace-nowrap">{name}</span>
+      <span className="flex-1 min-h-[96px] flex gap-1.5 items-stretch">
+        <span aria-hidden="true" className="flex flex-col justify-between items-end font-mono text-[10px] leading-none text-[#C2BDB1] py-[5px]">
+          {scale.map((s) => (
+            <span key={s.t} className={s.hot ? 'text-[#F4E2B8]' : ''}>{s.t}</span>
+          ))}
+        </span>
+        <span className="relative block w-11" style={{ containerType: 'size' }}>
+          <span
+            aria-hidden="true"
+            className="absolute left-0.5 right-0.5 top-2.5 bottom-2.5 border-b border-[rgba(194,189,177,.6)]"
+            style={{ background: 'repeating-linear-gradient(180deg,rgba(194,189,177,.6) 0 1px,transparent 1px 10%)' }}
+          />
+          {unity && <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-0.5 -mt-px bg-[#F4E2B8]" />}
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            onChange={(e) => onChange(Number(e.target.value))}
+            aria-label={label}
+            aria-orientation="vertical"
+            className={`fader ${amber ? 'fader-b' : 'fader-a'}`}
+            style={{ width: '100cqh', left: 'calc((44px - 100cqh) / 2)', top: 'calc((100cqh - 44px) / 2)' }}
+          />
+        </span>
+      </span>
+      <span className="font-mono text-[12px] font-bold text-[#F5F1E8] tabular-nums">{display}</span>
+    </label>
+  );
+}
+
 function SegmentMeter({ level, peakAt }: { level: number; peakAt?: number }) {
-  const N = 16;
+  const N = 18;
   return (
     <div className="flex gap-[2px] w-full h-full">
       {Array.from({ length: N }, (_, i) => {
         const lit = i / N <= level;
-        const isRed = i >= 14;
-        const isAmber = i >= 11 && i < 14;
+        const isRed = i >= N - 2;
+        const isAmber = i >= N - 5 && i < N - 2;
         return (
           <div
             key={i}
             className={[
-              'flex-1 h-full rounded-sm transition-none',
-              lit
-                ? isRed ? 'bg-red-500' : isAmber ? 'bg-amber-400' : 'bg-primary'
-                : 'bg-muted/20',
+              'flex-1 h-full rounded-[1px] transition-none',
+              lit ? (isRed ? 'bg-[#D92B25]' : isAmber ? 'bg-[#FF9F1C]' : 'bg-[#4ADE80]') : 'bg-[#3A3B41]',
             ].join(' ')}
           />
         );
       })}
       {peakAt !== undefined && (
         <div
-          className="absolute top-0 h-full w-[2px] bg-white/70 pointer-events-none"
+          className="absolute top-0 h-full w-[2px] bg-white/75 pointer-events-none"
           style={{ left: `${Math.min(peakAt, 1) * 100}%`, transform: 'translateX(-1px)' }}
         />
       )}
@@ -1825,7 +2289,7 @@ function PreviewMeter({ deviceId }: { deviceId: string }) {
 
   return (
     <div
-      className="h-3 w-full bg-muted/30 border border-border rounded overflow-hidden"
+      className="relative h-3 w-full p-[2px] bg-[#141518] border border-[#9A9DA5] rounded-[3px] overflow-hidden"
       role="meter"
       aria-label="Input level"
       aria-valuenow={Math.round(level * 100)}
@@ -1868,7 +2332,7 @@ function LevelMeter({ getAnalysis }: { getAnalysis: () => MixerAnalysis | null }
 
   return (
     <div
-      className="relative h-3 w-full bg-muted/30 border border-border rounded overflow-hidden"
+      className="relative h-3 w-full p-[2px] bg-[#141518] border border-[#9A9DA5] rounded-[3px] overflow-hidden"
       role="meter"
       aria-label="Output level"
       aria-valuenow={Math.round(level * 100)}
@@ -1877,6 +2341,22 @@ function LevelMeter({ getAnalysis }: { getAnalysis: () => MixerAnalysis | null }
     >
       <SegmentMeter level={level} peakAt={peakRef.current} />
     </div>
+  );
+}
+
+function PhoneCountLine({ n, what, total, up, onClick }: { n: number; what: string; total: number; up?: boolean; onClick: () => void }) {
+  const Chev = up ? ChevronUp : ChevronDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${n} ${what}. Show all ${total} tracks`}
+      aria-expanded={false}
+      className="my-1.5 w-full min-h-[44px] flex items-center gap-2 px-2.5 text-left font-mono text-[11px] tracking-[0.06em] text-[#C2BDB1] bg-white/[0.04] border border-[#8E8574]/50 rounded-[5px]"
+    >
+      <span><span className="text-[#F4E2B8]">{n}</span> {what} · show all {total}</span>
+      <Chev className="ml-auto w-3.5 h-3.5 shrink-0 text-[#E8DFC8]" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -1900,38 +2380,9 @@ function TransportBtn({
       aria-label={label}
       aria-pressed={active}
       disabled={disabled}
-      className={[
-        'inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-2 border rounded active:scale-95 transition-all',
-        'disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100',
-        active
-          ? 'border-primary bg-primary/20 text-primary'
-          : 'border-border text-foreground hover:bg-primary/10',
-      ].join(' ')}
+      className={`${BTN} !min-w-[34px] !min-h-[32px] !px-2 [@media(pointer:coarse)]:!min-w-[44px] [@media(pointer:coarse)]:!min-h-[44px] active:scale-95`}
     >
       {children}
     </button>
-  );
-}
-
-function GainSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <label className="flex items-center gap-2">
-      <span className="font-mono text-[10px] tracking-widest text-muted-foreground w-16 shrink-0">
-        {label}
-      </span>
-      <input
-        type="range"
-        min={0}
-        max={2}
-        step={0.05}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="flex-1 min-h-[44px] console-slider"
-        aria-label={label}
-      />
-      <span className="font-mono text-[10px] w-8 text-right">
-        {Math.round(value * 100)}%
-      </span>
-    </label>
   );
 }

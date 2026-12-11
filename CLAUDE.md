@@ -35,7 +35,7 @@ Each feature is a first-class isolated unit: its own branch plus its own spec/pl
 - **react-helmet-async** — dynamic `<head>` tags (SEO, Open Graph)
 - **lucide-react** — icons (never use emoji as icons)
 - **Fonts:** Space Grotesk (headings), Inter (body), JetBrains Mono (mono/labels)
-- **Test runner:** Vitest — all tests must pass before publishing; the count only grows, except when a feature is intentionally removed (2026-07-31 baseline: 60 files, 488 tests — the `api/importExtensions.test.ts` import guard on top of the 2026-07-30 deep-buffer status badge; GIFs were dropped earlier after Tenor's API shutdown, taking their 6 tests with them; 2026-09-10: 65 files, 558 tests; 2026-09-24: 67 files, 565 tests — `supabase/grants.test.ts` on top of work that had already moved the count to 66/559 without updating this line; 2026-10-11: 67 files, 576 tests — the host file-deck desync fix; 2026-10-12: 67 files, 579 tests — the host deck scrub bar; 2026-11-24: 68 files, 588 tests — the hybrid stage look (CHEER tests moved from ChatInput to LiveRoom), on `feat/hybrid-stage-look`; measured on `master` after that merge on 2026-11-25: 67 files, 587; 2026-11-25: 68 files, 601 — the `rls-probe` rebuild, `scripts/rlsProbeChecks.test.mjs`, on `fix/rls-probe`; 2026-11-26: 68 files, 604 — the probe crashed on its first live run because a refused read comes back as `data: null`, now covered; 2026-11-26: 72 files, 720 — the radio schedule, on `feat/radio-schedule`; 2026-11-28: 73 files, 728 — the Acid Melt stage, on `feat/stage-acid-melt`; 2026-11-29: 73 files, 732 — its design-critic fixes and the desktop opacity, same branch; 2026-11-29: 75 files, 744 — the Stage MilkDrop rotation, `StageViz` + `stageVizRotation`, on `feat/stage-milkdrop-viz`; the phone precision/resolution fix, on `fix/acid-melt-phone`, adds 2 tests on top: 75 files, 746 measured after merging master). The restreamer has its own `node --test` suite (`cd restreamer && npm test`): 49 tests as of 2026-11-15 (on `fix/restreamer-resume-numbering`; master has 44); 53 as of 2026-11-26 (on `fix/restreamer-publish-after-playlist`); 59 as of 2026-12-01 (`src/playable.test.mjs`, on `ccr-1c55914b-eq7v58`).
+- **Test runner:** Vitest — all tests must pass before publishing; the count only grows, except when a feature is intentionally removed (2026-07-31 baseline: 60 files, 488 tests — the `api/importExtensions.test.ts` import guard on top of the 2026-07-30 deep-buffer status badge; GIFs were dropped earlier after Tenor's API shutdown, taking their 6 tests with them; 2026-09-10: 65 files, 558 tests; 2026-09-24: 67 files, 565 tests — `supabase/grants.test.ts` on top of work that had already moved the count to 66/559 without updating this line; 2026-10-11: 67 files, 576 tests — the host file-deck desync fix; 2026-10-12: 67 files, 579 tests — the host deck scrub bar; 2026-11-24: 68 files, 588 tests — the hybrid stage look (CHEER tests moved from ChatInput to LiveRoom), on `feat/hybrid-stage-look`; measured on `master` after that merge on 2026-11-25: 67 files, 587; 2026-11-25: 68 files, 601 — the `rls-probe` rebuild, `scripts/rlsProbeChecks.test.mjs`, on `fix/rls-probe`; 2026-11-26: 68 files, 604 — the probe crashed on its first live run because a refused read comes back as `data: null`, now covered; 2026-11-26: 72 files, 720 — the radio schedule, on `feat/radio-schedule`; 2026-11-28: 73 files, 728 — the Acid Melt stage, on `feat/stage-acid-melt`; 2026-11-29: 73 files, 732 — its design-critic fixes and the desktop opacity, same branch; 2026-11-29: 75 files, 744 — the Stage MilkDrop rotation, `StageViz` + `stageVizRotation`, on `feat/stage-milkdrop-viz`; the phone precision/resolution fix, on `fix/acid-melt-phone`, added 2 tests (75 files, 746 on master); 2026-12-08: 77 files, 772 — host console H2 Phase 1, on `feat/host-console-h2`; 2026-12-08: 77 files, 773 — H2 Phase 2, the look, same branch; 2026-12-09: 77 files, 774 — row name selects, number plays, same branch; 2026-12-09: 77 files, 776 — SHUFFLE keeps the playing track and everything before it in place, same branch; 2026-12-09: 77 files, 786 — H2 fits every screen (phone action line, bar controls) and its final-review fixes, same branch; 2026-12-10: 77 files, 790 — the phone deck window, same branch; 2026-12-11: 77 files, 792 measured after merging master into it). The restreamer has its own `node --test` suite (`cd restreamer && npm test`): 49 tests as of 2026-11-15 (on `fix/restreamer-resume-numbering`; master has 44); 53 as of 2026-11-26 (on `fix/restreamer-publish-after-playlist`); 59 as of 2026-12-01 (`src/playable.test.mjs`, on `ccr-1c55914b-eq7v58`).
 
 ---
 
@@ -410,6 +410,43 @@ renders for the **whole** broadcast, not only while the queue has tracks: gating
 with no way to stop the deck short of ending the show. The jump buttons step **30s**, not 10s,
 because a long set needs coarse moves.
 
+**Host console H2, Phase 1 (`feat/host-console-h2`, 2026-12-08).** Deck features from the approved
+H2 design (the full H2 look is Phase 2). Rows show an estimated start (`~21:45`, `PLAYED`, `--:--`,
+`+1` after midnight) and a NEXT button (`LocalDeck.cueNext`, the latest pick plays first); CLEAR
+PLAYED removes everything above the current track (`LocalDeck.clearPlayed`, no confirm, owner);
+a SET line gives tracks left, time to go and the end time; files and folders can be dropped on the
+deck (`dropFiles.ts`, row drags carry no `Files` type and are ignored); the now-playing line shows
+artist / album / year from the same `music-metadata` parse as the art (`extractTrackMeta`).
+**A crossfade LOCKS edits that would cancel it** (SHUFFLE, CLEAR PLAYED, REMOVE ALL, row REMOVE,
+drag, NEXT), shown as `CROSSFADING · EDITS LOCKED`: a cancelled fade snaps the outgoing track back
+to full level with no ramp. Transport (PREV/NEXT/seek/jump/PLAY) still cancels on purpose. ADD stays
+open during a fade, except with REPEAT on, where an append can change `deck.next`. Times are
+estimates from `setTimes.ts`: each transition overlaps by `min(fade, outgoing length)` with AUTO-MIX
+on, an unknown length makes the rest unknown, REPEAT has no end. dBFS meters from the mock are out
+(owner). Spec `docs/superpowers/specs/2026-12-08-host-console-h2-design.md`, QA in `qa/`.
+**Phase 2, the H2 look, same branch (owner, 2026-12-08):** walnut desk, three columns (CH 1 input
++ CH 2 + vertical fader bay / Program dial + deck + track info card / Processor tuning), sticky
+broadcast bar (lamp, readout or title, one primary button). **END BROADCAST now asks first**
+(`end-confirm-btn`, KEEP BROADCASTING backs out). EXPAND is deck focus: the side columns fold away.
+The deep-buffer status and DOWNLOAD CHAT LOG portal into the `AdminConsole` header (`headerSlots`).
+Controls are 28-32 px on a mouse and 44 px under `pointer:coarse`. Faders are rotated range inputs
+(`input.fader` in `index.css`, sized with container units); the dial seek is `input.dialseek`.
+**Fit every screen, same branch (2026-12-09, spec D10):** header grid from 1024 px; under 820 px
+tall the dial ruler, captions, cover art and drop-zone icon fold away (`[@media(max-height:820px)]:hidden`,
+written out literally at each site); below 768 px rows are the name plus `~time · length`. **On
+touch, rows carry no play / NEXT / remove buttons**: a tapped name opens PLAY NOW / PLAY NEXT /
+REMOVE (`row-actions`), and the track on air never offers PLAY NOW or REMOVE, because on a
+one-scroll phone page those were one stray thumb away from cutting or silencing the show. While
+live on a phone the bottom bar carries play/pause, skip and FILE -/+ (10 % steps through
+`handleTrackGainChange`, never a slider, which jumps on a tap); the fader bay hides on phones only
+while live. Touch-only behaviour is chosen in CSS (`pointer:coarse`), never with `maxTouchPoints`
+(true on touch laptops) or `matchMedia` (absent in jsdom). Layout is checked by
+`docs/superpowers/qa/2026-12-09-h2-fit-measure.cjs` against a local harness, not by unit tests.
+**Phone deck window (spec D11, 2026-12-10):** below 768 px the collapsed FILE DECK shows only the
+playing track and the next six (`PHONE_DECK_ROWS`), with `N played above` / `N more below` lines
+that expand the deck (bordered buttons with a chevron, because plain text read as a caption); EXPAND shows every row. Rows are hidden with `max-md:hidden`, never with a
+scroll box inside the page.
+
 **The scrub bar under WHAT'S GOING OUT commits its seek on RELEASE, not during the drag, and
 that is a broadcast decision rather than a UI nicety.** It is a native `<input type="range">`
 (so drag, touch, arrows, Home/End and the slider role are the platform's, not ours), but a
@@ -634,6 +671,7 @@ So a 40-second host outage costs listeners a short silence and nothing else. Two
 - **Galaxy 604 Spotify album URL** — find the album-level URL (not track URL) and add back to the Galaxy 604 MusicAlbum JSON-LD entry.
 - **Debut album JSON-LD** — add structured data once the album is released.
 - **Restreamer remote start** — starting it is a physical double-click on one Windows PC. There is no way to start it while away, and no single-instance guard if two copies are ever launched. The documented (not set up) workaround is a Task Scheduler background task, see the appendix in `restreamer/HOW-TO-RUN.md`.
+- **Host input (Voicemeeter) alongside the file deck: deferred by decision, 2026-12-09.** The owner remembers the Voicemeeter input "switching off" after the file deck had played for some minutes. Code check (master and `feat/host-console-h2` identical here): nothing removes the input on a timer; only DISCONNECT INPUT, END BROADCAST and a fresh GO LIVE do. Unproven candidate: Windows/Voicemeeter drops the capture device (e.g. an audio engine restart), Chrome ends the track, and nothing listens for that, so the button still reads DISCONNECT INPUT over silence. Also: the INPUT LEVEL meter hides on air and the device picker is locked on air. Owner chose to test the current behaviour first and handle it in its own session; candidate fixes are an INPUT LOST alarm with reconnect, an on-air input meter, and switching the input mid-show. Ask first: did the button still say DISCONNECT INPUT, and did DISCONNECT then CONNECT bring it back?
 - **R2 bucket lifecycle rule (optional now)** — the accumulation is handled: `sweepOldObjects` runs after every END BROADCAST (see the restreamer section). A dashboard lifecycle rule would still be tidier, because it runs whether or not the restreamer ever starts, but it needs a Cloudflare **Admin Read & Write** token: the object-scoped token in `.env` is refused with `AccessDenied` on `PutBucketLifecycleConfiguration` (confirmed 2026-09-10). If one is ever set, delete `src/sink/r2sweep.mjs` and `sweepR2` in `src/index.mjs`.
 
 ---

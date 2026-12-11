@@ -74,6 +74,15 @@ vi.mock('../rtc/trackDuration', () => ({
   }),
 }));
 
+// Cover art + tags come from one music-metadata parse; jsdom cannot parse audio, so the panel's
+// view of it is mocked: "tagged.mp3" carries tags, every other file has none.
+vi.mock('../artwork', () => ({
+  extractTrackMeta: vi.fn(async (f: File) =>
+    f.name === 'tagged.mp3'
+      ? { art: null, tags: { artist: 'Subspace Resonator', album: 'The Continuum', year: 2026 } }
+      : { art: null, tags: {} }),
+}));
+
 // --- Supabase mock ---
 
 function makeSupabase(updateResult: { error: null | { message: string } } = { error: null }) {
@@ -222,6 +231,7 @@ describe('GoLivePanel', () => {
     await waitFor(() => screen.getByTestId('end-btn'));
 
     fireEvent.click(screen.getByTestId('end-btn'));
+    fireEvent.click(screen.getByTestId('end-confirm-btn'));
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
@@ -232,6 +242,27 @@ describe('GoLivePanel', () => {
         }),
       );
     });
+  });
+
+  it('END BROADCAST asks first, and KEEP BROADCASTING leaves the show on air', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })));
+    mockPublisherConnect.mockImplementation(async () => {
+      publisherCallbacksRef.current?.onSessionReady('cf-test-keep');
+    });
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 'token'} />);
+    await waitFor(() => screen.getByTestId('go-live-btn'));
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+    vi.mocked(fetch).mockClear();
+
+    fireEvent.click(screen.getByTestId('end-btn'));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('End the broadcast for all listeners?');
+    fireEvent.click(screen.getByText('KEEP BROADCASTING'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('end-btn')).toHaveTextContent('END BROADCAST');
+    expect(fetch).not.toHaveBeenCalledWith('/api/rtc-session', expect.objectContaining({ body: expect.stringContaining('end-broadcast') }));
   });
 
   it('auto-downloads the chat transcript returned by end-broadcast', async () => {
@@ -253,6 +284,7 @@ describe('GoLivePanel', () => {
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
     fireEvent.click(screen.getByTestId('end-btn'));
+    fireEvent.click(screen.getByTestId('end-confirm-btn'));
 
     await waitFor(() => {
       expect(createObjectURL).toHaveBeenCalled();
@@ -291,7 +323,7 @@ describe('GoLivePanel', () => {
     mixerMock.mockClear();
 
     // Ensure the file actually landed in the deck before going live
-    await waitFor(() => expect(screen.getByText('track')).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByLabelText('Playlist')).getByText('track')).toBeInTheDocument());
 
     // First GO LIVE
     fireEvent.click(screen.getByTestId('go-live-btn'));
@@ -462,7 +494,7 @@ describe('GoLivePanel', () => {
     fireEvent.change(fileInput!);
 
     await waitFor(() => {
-      expect(screen.getByText('my track')).toBeInTheDocument();
+      expect(within(screen.getByLabelText('Playlist')).getByText('my track')).toBeInTheDocument();
     });
   });
 
@@ -580,7 +612,7 @@ describe('GoLivePanel', () => {
     });
     expect(within(screen.getByLabelText('Playlist')).getByText('1:00')).toBeInTheDocument();
     expect(screen.getByText(/TOTAL 3:00/)).toBeInTheDocument();
-    expect(screen.queryByText(/~/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/TOTAL ~/)).not.toBeInTheDocument();
   });
 
   it('keeps probe results when SHUFFLE reorders the queue mid-probe', async () => {
@@ -629,7 +661,7 @@ describe('GoLivePanel', () => {
     });
     fireEvent.change(fileInput);
 
-    await waitFor(() => screen.getByText('broken'));
+    await waitFor(() => within(screen.getByLabelText('Playlist')).getByText('broken'));
     expect(within(screen.getByLabelText('Playlist')).getByText('--:--')).toBeInTheDocument();
   });
 });
@@ -648,7 +680,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
     const files = names.map((n) => new File([''], `${n}.mp3`, { type: 'audio/mpeg' }));
     Object.defineProperty(fileInput, 'files', { value: files, configurable: true });
     fireEvent.change(fileInput);
-    await waitFor(() => screen.getByText(names[0]));
+    await waitFor(() => within(screen.getByLabelText('Playlist')).getByText(names[0]));
 
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
@@ -657,7 +689,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
   function playlistJumpRows() {
     return within(screen.getByLabelText('Playlist'))
       .getAllByRole('button')
-      .filter((b) => !b.getAttribute('aria-label')?.startsWith('Remove'));
+      .filter((b) => b.hasAttribute('data-track-row'));
   }
 
   const lastAudio = () => audioInstances[audioInstances.length - 1];
@@ -873,7 +905,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       expect(el.pause).toHaveBeenCalled();
 
       addFiles(['bravo']);
-      await waitFor(() => screen.getByText('bravo'));
+      await waitFor(() => within(screen.getByLabelText('Playlist')).getByText('bravo'));
       el.play.mockClear();
       fireEvent.click(screen.getByLabelText('Play'));
 
@@ -892,36 +924,40 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       await waitFor(() => expect(screen.getByLabelText('Play')).toBeInTheDocument());
     });
 
-    it('REMOVE ALL during a crossfade pauses BOTH decks', async () => {
+    it('mid-fade, SHUFFLE / CLEAR PLAYED / REMOVE ALL give way to the crossfade lock; REMOVE ALL after it pauses both decks', async () => {
       await goLiveWithFiles(['alpha', 'beta']);
       const { outEl, inEl } = startFade();
       expect(inEl).not.toBe(outEl);
+
+      expect(screen.getByTestId('fade-lock')).toHaveTextContent('CROSSFADING · EDITS LOCKED');
+      expect(screen.queryByText('REMOVE ALL')).not.toBeInTheDocument();
+      expect(screen.queryByText('SHUFFLE')).not.toBeInTheDocument();
+      expect(screen.queryByText(/CLEAR PLAYED/)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('Next track')); // a deliberate transition ends the fade
+      await waitFor(() => expect(screen.queryByTestId('fade-lock')).not.toBeInTheDocument());
+      expect(inEl.pause).toHaveBeenCalled(); // the cancelled incoming deck is silenced
+
       outEl.pause.mockClear();
-
       fireEvent.click(screen.getByText('REMOVE ALL'));
-
-      expect(outEl.pause).toHaveBeenCalled();
-      expect(inEl.pause).toHaveBeenCalled();
+      expect(outEl.pause).toHaveBeenCalled(); // and REMOVE ALL silences the deck left playing
     });
 
-    it('removing the incoming track mid-fade aborts the fade and keeps the outgoing track playing', async () => {
-      await goLiveWithFiles(['alpha', 'beta']);
-      const mixer = liveMixer();
-      const { outEl, inEl } = startFade();
-      mixer.setGain.mockClear();
-
+    it('row REMOVE, drag and NEXT are locked mid-fade, and the fade still completes', async () => {
+      await goLiveWithFiles(['alpha', 'beta', 'gamma']);
       vi.useFakeTimers();
       try {
-        fireEvent.click(screen.getByLabelText('Remove beta'));
+        startFade();
+        expect(screen.getByLabelText('Remove beta')).toBeDisabled();
+        expect(screen.getByLabelText('Remove gamma')).toBeDisabled();
+        expect(screen.queryByLabelText('Play gamma next')).not.toBeInTheDocument();
+        const rows = within(screen.getByLabelText('Playlist')).getAllByRole('listitem');
+        rows.forEach((li) => expect(li).toHaveAttribute('draggable', 'false'));
 
-        expect(inEl.pause).toHaveBeenCalled();
-        expect(mixer.setGain).toHaveBeenCalledWith('file-2', 0); // incoming muted
-        expect(mixer.setGain).toHaveBeenCalledWith('file-1', 1); // outgoing restored
-
-        const srcBefore = outEl.src;
-        act(() => { vi.advanceTimersByTime(12_000); }); // the cancelled fade must not finalize
-        expect(outEl.src).toBe(srcBefore);
-        expect(playlistJumpRows()[0]).toHaveAttribute('aria-current', 'true');
+        act(() => { vi.advanceTimersByTime(12_000); }); // nothing cancelled it, so it finalizes
+        expect(playlistJumpRows()[1]).toHaveAttribute('aria-current', 'true');
+        expect(screen.queryByTestId('fade-lock')).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Remove gamma')).not.toBeDisabled();
       } finally {
         vi.useRealTimers();
       }
@@ -932,10 +968,10 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       const { outEl, inEl } = startFade();
 
       act(() => { outEl.onended?.(); }); // alpha finished while the fade owned the transition
-      fireEvent.click(screen.getByLabelText('Remove beta')); // ...and then beta left the queue
+      fireEvent.click(screen.getByLabelText('Forward 30 seconds')); // ...and then the host seeks
 
       expect(inEl.pause).toHaveBeenCalled();
-      // The deck must move on to gamma rather than sit on a track that has stopped.
+      // The deck must move on rather than sit on a track that has stopped.
       await waitFor(() => {
         expect(playlistJumpRows()[1]).toHaveAttribute('aria-current', 'true');
       });
@@ -991,6 +1027,25 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       expect(mixer.setGain).toHaveBeenCalledWith('file-2', 0.75);
     });
 
+    it('the phone File volume buttons step the deck 10% through the fader path, also mid-fade', async () => {
+      await goLiveWithFiles(['alpha', 'beta']);
+      const mixer = liveMixer();
+      startFade();
+      mixer.setGain.mockClear();
+      mixer.rampGain.mockClear();
+
+      fireEvent.click(screen.getByLabelText('File volume down'));
+      expect(mixer.rampGain).toHaveBeenCalledWith('file-2', 0.9, expect.any(Number));
+      expect(mixer.setGain).not.toHaveBeenCalledWith('file-1', 0.9);
+
+      fireEvent.click(screen.getByLabelText('Next track'));
+      mixer.setGain.mockClear();
+      fireEvent.click(screen.getByLabelText('File volume down'));
+      expect(mixer.setGain).toHaveBeenCalledWith('file-1', 0.8);
+      expect(mixer.setGain).toHaveBeenCalledWith('file-2', 0.8);
+      expect(screen.getByTestId('bar-file-gain')).toHaveTextContent('80%');
+    });
+
     it('files added after going live with an empty deck still reach the mixer', async () => {
       mockPublisherConnect.mockImplementation(async () => {
         await Promise.resolve();
@@ -1005,7 +1060,7 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       expect(mixer.addFileElement).not.toHaveBeenCalled();
 
       addFiles(['late']);
-      await waitFor(() => screen.getByText('late'));
+      await waitFor(() => within(screen.getByLabelText('Playlist')).getByText('late'));
       fireEvent.click(playlistJumpRows()[0]);
 
       expect(mixer.addFileElement).toHaveBeenCalledTimes(1);
@@ -1242,8 +1297,296 @@ describe('GoLivePanel title pre-fill from the schedule', () => {
     fireEvent.click(screen.getByTestId('go-live-btn'));
     await waitFor(() => screen.getByTestId('end-btn'));
     fireEvent.click(screen.getByTestId('end-btn'));
+    fireEvent.click(screen.getByTestId('end-confirm-btn'));
     await waitFor(() => screen.getByTestId('go-live-btn'));
     rerender(panel(GOA));
     await waitFor(() => expect(field().value).toBe('Goa Classics 1998'));
+  });
+});
+
+describe('GoLivePanel host console H2 deck features', () => {
+  function setFiles(names: string[]) {
+    const input = screen.getByTestId('go-live-panel').querySelector('input[type=file]')!;
+    Object.defineProperty(input, 'files', {
+      value: names.map((n) => new File([''], `${n}.mp3`, { type: 'audio/mpeg' })),
+      configurable: true,
+    });
+    fireEvent.change(input);
+  }
+
+  async function goLiveWithFiles(names: string[]) {
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-h2');
+    });
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    await waitFor(() => screen.getByTestId('go-live-panel'));
+    setFiles(names);
+    await waitFor(() => within(screen.getByLabelText('Playlist')).getByText(names[0]));
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+  }
+
+  const rowNames = () =>
+    within(screen.getByLabelText('Playlist')).getAllByRole('button')
+      .filter((b) => b.hasAttribute('data-track-name'))
+      .map((b) => b.querySelector('[title]')?.textContent);
+
+  const rowFor = (n: string) => within(screen.getByLabelText('Playlist')).getByText(n).closest('li')!;
+
+  const lastAudio = () => audioInstances[audioInstances.length - 1];
+
+  it('NEXT on a row moves it to play right after the current track, without touching audio', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+    const el = lastAudio();
+    const src = el.src;
+    el.pause.mockClear();
+
+    expect(screen.queryByLabelText('Play beta next')).not.toBeInTheDocument(); // already next
+    fireEvent.click(screen.getByLabelText('Play delta next'));
+
+    await waitFor(() => expect(rowNames()).toEqual(['alpha', 'delta', 'beta', 'gamma']));
+    expect(el.src).toBe(src);
+    expect(el.pause).not.toHaveBeenCalled();
+  });
+
+  it('CLEAR PLAYED removes the tracks above the current one and shows how many', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    await goLiveWithFiles(['alpha', 'beta', 'gamma']);
+    expect(screen.getByText('CLEAR PLAYED')).toBeDisabled();
+
+    fireEvent.click(screen.getByLabelText('Next track'));
+    fireEvent.click(screen.getByLabelText('Next track')); // now on gamma
+    await waitFor(() => expect(screen.getByText('CLEAR PLAYED (2)')).not.toBeDisabled());
+
+    fireEvent.click(screen.getByText('CLEAR PLAYED (2)'));
+    await waitFor(() => expect(rowNames()).toEqual(['gamma']));
+    expect(screen.getByText('CLEAR PLAYED')).toBeDisabled();
+  });
+
+  describe('phone window on a long deck', () => {
+    const names = Array.from({ length: 12 }, (_, i) => `t${String(i).padStart(2, '0')}`);
+    const phoneHidden = (n: string) => rowFor(n).className.includes('max-md:hidden');
+
+    it('collapsed, a phone shows the playing track and the next six, and counts the rest', async () => {
+      await goLiveWithFiles(names);
+      for (let k = 0; k < 3; k++) fireEvent.click(screen.getByLabelText('Next track'));
+      await waitFor(() => expect(screen.getByRole('button', { name: /3 played above/ })).toBeInTheDocument());
+
+      expect(names.filter(phoneHidden)).toEqual(['t00', 't01', 't02', 't10', 't11']);
+      expect(screen.getByRole('button', { name: /2 more below/ })).toBeInTheDocument();
+    });
+
+    it('EXPAND shows every row on a phone and the count lines go away', async () => {
+      await goLiveWithFiles(names);
+      for (let k = 0; k < 3; k++) fireEvent.click(screen.getByLabelText('Next track'));
+      await waitFor(() => screen.getByRole('button', { name: /3 played above/ }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'EXPAND' }));
+      expect(names.filter(phoneHidden)).toEqual([]);
+      expect(screen.queryByRole('button', { name: /played above/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /more below/ })).not.toBeInTheDocument();
+    });
+
+    it('tapping a count line expands the deck', async () => {
+      await goLiveWithFiles(names);
+      fireEvent.click(screen.getByRole('button', { name: /5 more below/ }));
+      expect(screen.getByRole('button', { name: 'COLLAPSE' })).toBeInTheDocument();
+      expect(names.filter(phoneHidden)).toEqual([]);
+    });
+
+    it('a short deck shows no count lines', async () => {
+      await goLiveWithFiles(names.slice(0, 5));
+      expect(screen.queryByRole('button', { name: /played above|more below/ })).not.toBeInTheDocument();
+    });
+  });
+
+  it('rows above the current one read PLAYED; later rows get an estimated start', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma']);
+    fireEvent.click(screen.getByLabelText('Next track'));
+    await waitFor(() => {
+      const airs = screen.getAllByTestId('airs-at').map((e) => e.textContent);
+      expect(airs[0]).toBe('PLAYED');
+      expect(airs[1]).not.toBe('PLAYED');
+    });
+  });
+
+  it('before going live the SET line estimates from now', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((f) => (f as File).name);
+    durationByName['one.mp3'] = 600;
+    durationByName['two.mp3'] = 300;
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    await waitFor(() => screen.getByTestId('go-live-panel'));
+    setFiles(['one', 'two']);
+    // 600 + 300 - one 12s crossfade (AUTO-MIX is on by default)
+    await waitFor(() => expect(screen.getByTestId('set-line')).toHaveTextContent('2 TRACKS · 14:48 WITH 12s FADES · ENDS ~'));
+    expect(screen.getByTestId('set-line')).toHaveTextContent('IF YOU GO LIVE NOW');
+  });
+
+  it('files dropped from the desktop join the deck; a playlist row drag adds nothing', async () => {
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    await waitFor(() => screen.getByTestId('go-live-panel'));
+    const zone = screen.getByTestId('deck-drop');
+
+    fireEvent.drop(zone, { dataTransfer: { types: [], items: [], files: [] } });
+    expect(screen.queryByLabelText('Playlist')).not.toBeInTheDocument();
+
+    const dropped = new File([''], 'dropped.mp3', { type: 'audio/mpeg' });
+    const notAudio = new File([''], 'cover.jpg', { type: 'image/jpeg' });
+    fireEvent.drop(zone, { dataTransfer: { types: ['Files'], items: [], files: [dropped, notAudio] } });
+    await waitFor(() => expect(within(screen.getByLabelText('Playlist')).getByText('dropped')).toBeInTheDocument());
+    expect(screen.queryByText('cover')).not.toBeInTheDocument();
+  });
+
+  it('shows the embedded artist, album and year under the track on air', async () => {
+    await goLiveWithFiles(['tagged']);
+    await waitFor(() =>
+      expect(screen.getByTestId('now-tags')).toHaveTextContent('ARTISTSubspace Resonator'));
+    expect(screen.getByTestId('now-tags')).toHaveTextContent('ALBUMThe Continuum');
+    expect(screen.getByTestId('now-tags')).toHaveTextContent('YEAR2026');
+  });
+
+  it('clicking a track name shows its details without playing it; the number plays it', async () => {
+    await goLiveWithFiles(['alpha', 'tagged']);
+    const el = lastAudio();
+    const src = el.src;
+    const list = within(screen.getByLabelText('Playlist'));
+    fireEvent.click(list.getByText('tagged'));
+    await waitFor(() =>
+      expect(screen.getByTestId('now-tags')).toHaveTextContent('ARTISTSubspace Resonator'));
+    expect(screen.getByText('SELECTED')).toBeInTheDocument();
+    expect(el.src).toBe(src);
+    expect(list.getByLabelText('Play alpha')).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(list.getByLabelText('Play tagged'));
+    await waitFor(() => expect(list.getByLabelText('Play tagged')).toHaveAttribute('aria-current', 'true'));
+  });
+
+  it('with REPEAT on, adding files waits for the fade too', async () => {
+    await goLiveWithFiles(['alpha', 'beta']);
+    fireEvent.click(screen.getByLabelText('Repeat all: off'));
+    const el = lastAudio();
+    el.duration = 100;
+    el.currentTime = 96;
+    act(() => { el.ontimeupdate?.(); });
+    const inputs = screen.getByTestId('go-live-panel').querySelectorAll('input[type=file]');
+    inputs.forEach((i) => expect(i).toBeDisabled());
+  });
+
+  it('the narrow-screen second line carries the air time and length', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((f) => (f as File).name);
+    durationByName['alpha.mp3'] = 185;
+    durationByName['beta.mp3'] = 60;
+    await goLiveWithFiles(['alpha', 'beta']);
+    await waitFor(() => expect(within(rowFor('beta')).getByTestId('row-meta')).toHaveTextContent('1:00'));
+    const airs = within(rowFor('beta')).getByTestId('airs-at').textContent;
+    expect(within(rowFor('beta')).getByTestId('row-meta').textContent).toBe(`${airs} · 1:00`);
+    expect(screen.getAllByTestId('airs-at')).toHaveLength(2);
+  });
+
+  it('tapping a name opens its action line with tags; tapping again closes it', async () => {
+    await goLiveWithFiles(['alpha', 'tagged']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('tagged'));
+    const line = await waitFor(() => within(rowFor('tagged')).getByTestId('row-actions'));
+    await waitFor(() => expect(line).toHaveTextContent('Subspace Resonator'));
+    expect(within(line).getByRole('button', { name: 'Play tagged now' })).toBeInTheDocument();
+    expect(within(line).getByRole('button', { name: 'Remove tagged from the set' })).toBeInTheDocument();
+    expect(within(line).queryByRole('button', { name: 'Cue tagged to play next' })).not.toBeInTheDocument(); // already next
+    expect(within(rowFor('alpha')).queryByTestId('row-actions')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('tagged'));
+    await waitFor(() => expect(within(rowFor('tagged')).queryByTestId('row-actions')).not.toBeInTheDocument());
+  });
+
+  it('the action line never offers REMOVE or PLAY NOW on the track on air', async () => {
+    await goLiveWithFiles(['alpha', 'beta']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('alpha'));
+    const line = await waitFor(() => within(rowFor('alpha')).getByTestId('row-actions'));
+    expect(within(line).queryByRole('button', { name: 'Remove alpha from the set' })).not.toBeInTheDocument();
+    expect(within(line).queryByRole('button', { name: 'Play alpha now' })).not.toBeInTheDocument();
+  });
+
+  it('the phone Input volume buttons reach the device source', async () => {
+    mockEnumerateDevices.mockReset();
+    mockEnumerateDevices
+      .mockResolvedValueOnce([{ kind: 'audioinput', deviceId: 'dev-1', label: '', groupId: '' }])
+      .mockResolvedValue([{ kind: 'audioinput', deviceId: 'dev-1', label: 'Built-in Microphone', groupId: '' }]);
+    (navigator.mediaDevices as unknown as { getUserMedia: unknown }).getUserMedia =
+      vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-input');
+    });
+    render(<GoLivePanel supabase={makeSupabase()} authToken={async () => 't'} />);
+    await waitFor(() => screen.getByTestId('enable-audio-btn'));
+    expect(screen.queryByLabelText('Input volume up')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('enable-audio-btn'));
+    await waitFor(() => screen.getByText('Built-in Microphone'));
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+    const mixer = vi.mocked(HostMixer).mock.results[vi.mocked(HostMixer).mock.results.length - 1].value;
+    await waitFor(() => expect(mixer.addAudioDevice).toHaveBeenCalled());
+    mixer.setGain.mockClear();
+    fireEvent.click(screen.getByLabelText('Input volume up'));
+    expect(mixer.setGain).toHaveBeenCalledWith('src-1', 1.1);
+  });
+
+  it('the bar play and skip buttons drive the deck', async () => {
+    await goLiveWithFiles(['alpha', 'beta']);
+    fireEvent.click(screen.getByLabelText('Skip to next track'));
+    await waitFor(() => expect(within(screen.getByLabelText('Playlist')).getByLabelText('Play beta')).toHaveAttribute('aria-current', 'true'));
+    const el = lastAudio();
+    el.pause.mockClear();
+    fireEvent.click(screen.getByLabelText('Play or pause the deck'));
+    expect(el.pause).toHaveBeenCalled();
+  });
+
+  it('the on-air row keeps its guard after the connection is lost (the deck plays on)', async () => {
+    await goLiveWithFiles(['alpha', 'beta']);
+    mockPublisherConnect.mockImplementation(async () => {}); // reconnect attempts never succeed
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 8; i++) {
+        await act(async () => {
+          publisherCallbacksRef.current?.onDispatch({ type: 'ERROR' });
+          await vi.advanceTimersByTimeAsync(31_000);
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByTestId('go-live-btn')).toBeInTheDocument(); // status 'error', the lost state
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('alpha'));
+    const line = await waitFor(() => within(rowFor('alpha')).getByTestId('row-actions'));
+    expect(within(line).queryByRole('button', { name: 'Remove alpha from the set' })).not.toBeInTheDocument();
+    expect(within(line).queryByRole('button', { name: 'Play alpha now' })).not.toBeInTheDocument();
+  });
+
+  it('PLAY NEXT closes the action line and leaves focus on the cued name', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('delta'));
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Cue delta to play next' })));
+    await waitFor(() => expect(screen.queryByTestId('row-actions')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-track-name')).toBeTruthy());
+    expect(document.activeElement?.querySelector('[title]')?.textContent).toBe('delta');
+  });
+
+  it('SHUFFLE closes an open action line', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('delta'));
+    await waitFor(() => screen.getByTestId('row-actions'));
+    fireEvent.click(screen.getByText('SHUFFLE'));
+    await waitFor(() => expect(screen.queryByTestId('row-actions')).not.toBeInTheDocument());
+  });
+
+  it('PLAY NEXT in the action line cues without touching audio', async () => {
+    await goLiveWithFiles(['alpha', 'beta', 'gamma', 'delta']);
+    const el = lastAudio();
+    const src = el.src;
+    el.pause.mockClear();
+    fireEvent.click(within(screen.getByLabelText('Playlist')).getByText('delta'));
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Cue delta to play next' })));
+    await waitFor(() => expect(rowNames()).toEqual(['alpha', 'delta', 'beta', 'gamma']));
+    expect(el.src).toBe(src);
+    expect(el.pause).not.toHaveBeenCalled();
   });
 });

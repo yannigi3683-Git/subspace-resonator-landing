@@ -164,6 +164,25 @@
     background: hsl(var(--primary));
     box-shadow: 0 0 0 2px hsl(var(--background));
   }
+
+  /* Host console H2: vertical channel faders (rotated range) and the program dial seek bar. */
+  input.fader { appearance: none; -webkit-appearance: none; position: absolute; height: 44px; transform: rotate(-90deg); background: transparent; margin: 0; cursor: pointer; }
+  input.fader::-webkit-slider-runnable-track { height: 6px; background: #05060A; border-radius: 3px; box-shadow: inset 0 0 0 1px #9A9DA5; }
+  input.fader::-moz-range-track { height: 6px; background: #05060A; border-radius: 3px; box-shadow: inset 0 0 0 1px #9A9DA5; }
+  input.fader::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 38px; margin-top: -16px; border-radius: 3px; border: 1px solid #0B0B0E; box-shadow: 0 2px 5px rgba(0,0,0,.6); }
+  input.fader::-moz-range-thumb { width: 20px; height: 38px; border-radius: 3px; border: 1px solid #0B0B0E; box-shadow: 0 2px 5px rgba(0,0,0,.6); }
+  input.fader-a::-webkit-slider-thumb { background: linear-gradient(90deg,#E9EAEC 0,#9A9DA3 45%,#1A1B1E 46%,#1A1B1E 54%,#9A9DA3 55%,#C9CBCF 100%); }
+  input.fader-a::-moz-range-thumb { background: linear-gradient(90deg,#E9EAEC 0,#9A9DA3 45%,#1A1B1E 46%,#1A1B1E 54%,#9A9DA3 55%,#C9CBCF 100%); }
+  input.fader-b::-webkit-slider-thumb { background: linear-gradient(90deg,#F4E2B8 0 46%,#1A1B1E 46% 54%,#F4E2B8 54%); }
+  input.fader-b::-moz-range-thumb { background: linear-gradient(90deg,#F4E2B8 0 46%,#1A1B1E 46% 54%,#F4E2B8 54%); }
+  input.fader:focus-visible { outline: 2px solid #EDE5CF; outline-offset: 2px; }
+  input.dialseek { appearance: none; -webkit-appearance: none; height: 22px; background: transparent; cursor: pointer; }
+  input.dialseek::-webkit-slider-runnable-track { height: 2px; background: #F4E2B880; }
+  input.dialseek::-moz-range-track { height: 2px; background: #F4E2B880; }
+  input.dialseek::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 18px; margin-top: -8px; background: #F4E2B8; border: none; border-radius: 1px; box-shadow: 0 0 8px #F4E2B8; }
+  input.dialseek::-moz-range-thumb { width: 4px; height: 18px; background: #F4E2B8; border: none; border-radius: 1px; box-shadow: 0 0 8px #F4E2B8; }
+  input.dialseek:focus-visible { outline: 2px solid #EDE5CF; outline-offset: 2px; }
+  @media (pointer: coarse) { input.dialseek { height: 44px; } }
 }
 
 @keyframes logoIdleGlitch {

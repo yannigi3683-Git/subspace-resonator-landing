@@ -64,15 +64,16 @@ export class LocalDeck {
     this.repeat = v;
   }
 
-  shuffle(): void {
-    if (this.queue.length < 2) return;
-    const currentId = this.queue[this.currentIndex]?.id;
-    for (let i = this.queue.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+  /** Mid-set, only the tracks after the current one move: the playing track and the ones
+   *  already played stay put, so a shuffle can never park the current track last and end
+   *  the set after one song. Before anything has played (`started` false), the whole list mixes. */
+  shuffle(started = true): void {
+    const from = started ? this.currentIndex + 1 : 0;
+    for (let i = this.queue.length - 1; i > from; i--) {
+      const j = from + Math.floor(Math.random() * (i - from + 1));
       [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]];
     }
-    const idx = this.queue.findIndex((t) => t.id === currentId);
-    this.currentIndex = idx === -1 ? 0 : idx;
+    if (!started) this.currentIndex = 0;
   }
 
   advance(): boolean {
@@ -98,6 +99,29 @@ export class LocalDeck {
     if (idx === -1) return false;
     this.currentIndex = idx;
     return true;
+  }
+
+  /** Move a track to play right after the current one. Returns false when it is already there. */
+  cueNext(id: string): boolean {
+    const from = this.queue.findIndex((t) => t.id === id);
+    const to = this.currentIndex + 1;
+    if (from <= this.currentIndex || from === to || to >= this.queue.length) return false;
+    this.move(from, to);
+    return true;
+  }
+
+  /** Remove every track above the current one. Returns how many were removed. */
+  clearPlayed(): number {
+    const n = this.currentIndex;
+    if (n <= 0) return 0;
+    for (const t of this.queue.slice(0, n)) URL.revokeObjectURL(t.url);
+    this.queue.splice(0, n);
+    this.currentIndex = 0;
+    return n;
+  }
+
+  get playedCount(): number {
+    return this.queue.length ? this.currentIndex : 0;
   }
 
   clear(): void {
