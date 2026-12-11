@@ -46,7 +46,8 @@ phone CPU test.
 
 **D1. A fade locks edits that would cancel it; it does not hold them.** Production has no
 deferred-edit queue, and a cancelled fade snaps the outgoing track back to full level with no
-ramp (`abortCrossfade` uses `setGain`). While a crossfade runs, these are disabled: SHUFFLE,
+ramp (`abortCrossfade` uses `setGain`; **amended 2026-12-11:** that call did not actually cancel the
+fade, see D13). While a crossfade runs, these are disabled: SHUFFLE,
 REMOVE ALL, CLEAR PLAYED, each row's REMOVE, drag-reorder and NEXT (cue). An amber
 `CROSSFADING · EDITS LOCKED` status takes the place of SHUFFLE / CLEAR PLAYED / REMOVE ALL, so
 the row does not shift. Deliberate transport actions keep their current tested behaviour
@@ -208,6 +209,32 @@ harmless; the card briefly flickering on a track change (`refreshArtwork`) is ol
 Nothing here touches audio. Checks: five tests under "the info card follows the air". Failability:
 with the fix deleted four of them go red, and with a clear on every render the guard
 "with no track change the pick stays" goes red.
+
+**D13. `setGain` must supersede a pending ramp (found on a live preview, 2026-12-11).** Owner: press play on
+another track during a crossfade and the sound stops "after a while"; skip and pause/play did not bring it
+back, the progress bar kept moving, the FILE fader still read 100% and OUTPUT LEVEL read 0. Only moving the
+FILE fader restored it. Cause, measured in real Chrome 158 (OfflineAudioContext): `AudioParam.value = v`
+is `setValueAtTime(v, now)` and does NOT remove a `linearRampToValueAtTime` already scheduled by `rampGain`,
+so the ramp resumes from `v` and still lands on its old target at its old end time. `abortCrossfade` used
+`setGain` to put the outgoing deck back to full and the incoming deck back to 0, so the new track played and
+then faded to silence when the original fade would have ended (12 s by default), and the paused incoming
+deck's gain climbed back to full, so the NEXT crossfade would have started that track at full volume. It
+dates from the 2026-10-11 deck fix (#52) and is on master. Measured before the fix: after a press at t=4 of a
+12 s fade the active deck read 0.75 at t=6, 0.13 at t=11 and 0 from t=13; after: 1 throughout.
+- **Fix:** `HostMixer.setGain` calls `cancelScheduledValues(ctx.currentTime)` (guarded by `typeof`, as
+  `rampGain` is) before `.value =`. Cancel first: the order matters to a strict implementation.
+- **Blast radius:** of the 10 `setGain` callers only `abortCrossfade` ever runs while a ramp is pending; the rest
+  run at setup/teardown, on the device and mic channels (never ramped), after a ramp ended (`finalizeCrossfade`),
+  or off-fade (the FILE fader, which now also clears a ramp tail left after a finish). Three independent
+  reviewers (Web Audio semantics, call sites, scope/tests) found no regression.
+- **Not changed, by D1:** the abort still snaps the outgoing deck back to full with no ramp (a click is
+  accepted). Option rejected: a 50 ms ramp in `abortCrossfade` (B) would have fixed only that one caller and
+  left `setGain`'s contract broken for the next one.
+- **Tests:** `hostMixer.test.ts` models the timeline (a ramp survives `.value =` and dies only to
+  `cancelScheduledValues`), because the plain recording mock and the panel's `vi.fn()` mixer cannot see this.
+  Shown to fail: removing the cancel turns 3 of the 4 new tests red, and cancelling from a far-future time
+  does too. QA record and a real-Chrome probe of the real `HostMixer`:
+  `docs/superpowers/qa/2026-12-11-setgain-stale-ramp-qa.md`.
 
 ## Accessibility
 

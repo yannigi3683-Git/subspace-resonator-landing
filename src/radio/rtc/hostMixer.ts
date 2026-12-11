@@ -87,7 +87,13 @@ export class HostMixer {
   setGain(id: string, value: number): void {
     const entry = this.sources.get(id);
     if (!entry) return;
-    entry.gain.gain.value = Math.max(0, Math.min(2, value));
+    const param = entry.gain.gain;
+    // `.value =` alone does not remove a ramp rampGain already scheduled: the ramp resumes from the
+    // new value and still lands on its old target, silencing the deck when the fade would have ended.
+    if (typeof param.cancelScheduledValues === 'function') {
+      param.cancelScheduledValues(this.ctx?.currentTime ?? 0);
+    }
+    param.value = Math.max(0, Math.min(2, value));
     const se = this.sourceEntries.find((e) => e.id === id);
     if (se) se.gain = value;
   }

@@ -11,6 +11,9 @@ Two branches wait for the owner's word "merge": `feat/host-console-h2`, then
 Before saying it, the owner does these on a real device. They are the checks automatic tests
 cannot make:
 
+0. **Retest the crossfade silence fix (D13) on the preview.** Start a crossfade, press play on another
+   track while it fades, and confirm the sound keeps playing past the point the old fade would have ended
+   (about 12 s). Also play on after a normal finished crossfade and check the next crossfade fades in.
 1. **Preview test broadcast.** GO LIVE on the preview is a real broadcast on the real database.
    Title `TEST`, far from any announced show, END straight after.
 2. **Faders bay at about 1280x610 in real Chrome.** A scrollbar may clip it.

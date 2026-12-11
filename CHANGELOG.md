@@ -48,6 +48,16 @@ transport; it is all host-side screen work.
   track do not drop it.
 - Known and accepted: a pick made during a crossfade is dropped when the fade ends.
 
+### Fix: sound stopped after pressing play during a crossfade (D13)
+- **Bug:** press play (or NEXT, PREV, seek) while one track was fading into the next and the new track
+  played, then went silent when the old fade would have ended. Progress kept moving and the FILE fader
+  still read 100%. Only moving the FILE fader brought the sound back. It dates from the 2026-10-11 deck fix
+  and is also on master.
+- **Fix:** cancelling a fade now really cancels it, and the paused deck no longer drifts back to full volume,
+  which would have made the next crossfade start that track at full volume.
+- Tests: 812 (4 new). Checked in real Chrome against the real mixer, old code silent from the point the old
+  fade would have ended, new code steady. Owner to repeat the original steps on the preview.
+
 ## Earlier releases (from CLAUDE.md; dates as recorded there)
 
 - **2026-12-01** Restreamer retries a failed start instead of publishing a dead stream (59 restreamer tests).
