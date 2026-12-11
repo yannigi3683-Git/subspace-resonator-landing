@@ -36,6 +36,10 @@ Candidate fixes: an INPUT LOST alarm with reconnect, switching input mid-show. D
 - Phone count lines: no COLLAPSE line at the bottom of an expanded list; the playing row is not
   centred at 360 px. Deferred 2026-12-11 because EXPAND/COLLAPSE already works; revisit if the
   phone check in step 1 finds it annoying.
+- Narrow window (under 768 px) on air: the fader bay is hidden by design (D10), so the FADE
+  (crossfade length) cannot be changed on air there; FILE and INPUT have -/+ steps. **Left as designed
+  by owner decision, 2026-12-11**: FADE is set before GO LIVE and remembered. If a host ever needs it
+  mid-show on a phone, add a FADE -/+ pair beside the file volume buttons (about ten lines).
 - D12 accepted gaps: a pick made during a crossfade is dropped when it ends; focus is not restored
   when the phone action line closes (same as after PLAY NOW). Not bugs; revisit only if reported.
 - Host guide PDF: mention the INPUT LEVEL bar (`restreamer/guide/build_guide.py`, then rebuild).
