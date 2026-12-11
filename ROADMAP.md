@@ -38,19 +38,21 @@ will show it; note whether the button still said DISCONNECT INPUT, then build th
 Candidate fixes: an INPUT LOST alarm with reconnect, switching input mid-show. Detail:
 `CLAUDE.md`, Known Future Tasks.
 
-## 3. Small console polish (low risk, do together)
+## 3. Small console polish (owner reviewed 2026-12-11: all optional, nothing urgent)
 
 - Phone count lines: no COLLAPSE line at the bottom of an expanded list; the playing row is not
-  centred at 360 px. Deferred 2026-12-11 because EXPAND/COLLAPSE already works; revisit if the
-  phone check in step 1 finds it annoying.
+  centred at 360 px. **Deferred by owner decision, 2026-12-11**; EXPAND/COLLAPSE already works.
 - Narrow window (under 768 px) on air: the fader bay is hidden by design (D10), so the FADE
   (crossfade length) cannot be changed on air there; FILE and INPUT have -/+ steps. **Left as designed
-  by owner decision, 2026-12-11**: FADE is set before GO LIVE and remembered. If a host ever needs it
+  by owner decision, 2026-12-11; a future task only if needed**: FADE is set before GO LIVE and remembered. If a host ever needs it
   mid-show on a phone, add a FADE -/+ pair beside the file volume buttons (about ten lines).
 - D12 accepted gaps: a pick made during a crossfade is dropped when it ends; focus is not restored
   when the phone action line closes (same as after PLAY NOW). Not bugs; revisit only if reported.
+  (Owner asked what this means, 2026-12-11; explained in chat, no action.)
 - Host guide PDF: mention the INPUT LEVEL bar (`restreamer/guide/build_guide.py`, then rebuild).
-- Optional: delete the two empty folders `sr-h2-measure` and `sr-lim-measure` by hand.
+  No decision yet; do it next time the guide is rebuilt anyway.
+- Two empty folders `sr-h2-measure` and `sr-lim-measure` may remain beside the repo. Harmless;
+  owner: only if necessary. Not deleted.
 
 ## 4. Open radio items from earlier work
 
