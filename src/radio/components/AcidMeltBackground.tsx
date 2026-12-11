@@ -4,11 +4,24 @@ import { useEffect, useRef, useState } from 'react';
 // palette. Time only, like PsyViz: no AudioContext, nothing reads the stream (the June 2026 jitter
 // that removed MilkDrop came from exactly that).
 const TARGET_MS = 1000 / 24;
-const SCALE = 4;
+
+// Phones get half-size drawing: a quarter of a 412px-wide screen is ~100px stretched across the
+// whole floor, which read as mush. The pixel count then roughly matches a desktop at quarter size.
+export function backingSize(clientW: number, clientH: number): [number, number] {
+  const scale = clientW < 768 ? 2 : 4;
+  return [Math.max(1, Math.round(clientW / scale)), Math.max(1, Math.round(clientH / scale))];
+}
 
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 
-const FRAG = `precision mediump float;
+// highp where available: phone GPUs honour mediump as real half precision, and the noise hash
+// below then collapses to ~0 (9 distinct values in a 16x16 grid instead of 229), leaving a flat
+// dark smear. Desktop GPUs silently run mediump at full precision, which is why only phones broke.
+export const FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
 uniform vec2 uRes; uniform float uT, uKick, uBeat;
 vec3 pal(float t){return vec3(.45,.15,.6)+vec3(.45,.3,.4)*cos(6.2831853*(vec3(1.,1.,.5)*t+vec3(.8,.2,.5)));}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -80,8 +93,7 @@ export function AcidMeltBackground() {
       raf = requestAnimationFrame(frame);
       if (now - last < TARGET_MS) return;
       last = now;
-      const w = Math.max(1, Math.round(canvas.clientWidth / SCALE));
-      const h = Math.max(1, Math.round(canvas.clientHeight / SCALE));
+      const [w, h] = backingSize(canvas.clientWidth, canvas.clientHeight);
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
