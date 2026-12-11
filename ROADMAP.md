@@ -3,29 +3,18 @@
 What is next, in recommended order, with the reasoning. What already shipped is in
 [CHANGELOG.md](CHANGELOG.md). Last updated 2026-12-11 (the file was created that day).
 
-## 1. Get the host console work live (owner, then merge)
+## 1. Watch the first real show on the new console
 
-Two branches wait for the owner's word "merge": `feat/host-console-h2`, then
-`feat/live-input-meter` (it contains H2, so the order matters). Nothing merges without that word.
+The host console work (H2, live input meter, info card follows the air, the crossfade silence fix) went to
+production on 2026-12-11 (PRs #67, #68). Owner tested it on the preview first. Still never seen on a full
+public show, so on the next one watch for:
 
-Before saying it, the owner does these on a real device. They are the checks automatic tests
-cannot make:
+- Sound staying on after pressing play mid-crossfade (spec D13), and the next crossfade fading in.
+- The INPUT LEVEL bar on air, and the track name clearing when the file is paused.
+- The faders bay at about 1280x610 in real Chrome (possible scrollbar clip; owner may skip).
 
-0. **Retest the crossfade silence fix (D13) on the preview.** Start a crossfade, press play on another
-   track while it fades, and confirm the sound keeps playing past the point the old fade would have ended
-   (about 12 s). Also play on after a normal finished crossfade and check the next crossfade fades in.
-1. **Preview test broadcast.** GO LIVE on the preview is a real broadcast on the real database.
-   Title `TEST`, far from any announced show, END straight after.
-2. **Faders bay at about 1280x610 in real Chrome.** A scrollbar may clip it.
-3. ~~**Input blip in the first second after GO LIVE.** Look at the INPUT LEVEL bar.~~ Done
-   2026-12-11: owner did not notice any blip. No action.
-4. **Phone window on the 31-track folder.** Collapsed list shows the playing track plus six.
-   Not tested on a real phone, by decision 2026-12-11 (not critical): it behaved well in a narrow
-   desktop Chrome window, which uses the same layout.
-5. ~~**Info card follows the air (D12).** Select a song, let the track change, confirm the card
-   returns to ON AIR.~~ Confirmed working by the owner, 2026-12-11.
-
-Why first: everything below builds on this console, and several days of work sit on two unmerged branches, visible to nobody else.
+Skipped by owner decision, 2026-12-11: the 31-track phone window on a real phone (a narrow desktop window
+looked right). Done and working: input blip check (none seen), D12 info card.
 
 ## 2. Host input (Voicemeeter) going silent mid-show (watch item, not closed)
 
