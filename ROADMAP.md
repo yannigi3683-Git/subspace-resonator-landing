@@ -17,6 +17,8 @@ cannot make:
 3. ~~**Input blip in the first second after GO LIVE.** Look at the INPUT LEVEL bar.~~ Done
    2026-12-11: owner did not notice any blip. No action.
 4. **Phone window on the 31-track folder.** Collapsed list shows the playing track plus six.
+   Not tested on a real phone, by decision 2026-12-11 (not critical): it behaved well in a narrow
+   desktop Chrome window, which uses the same layout.
 5. **Info card follows the air (D12).** Select a song, let the track change, confirm the card
    returns to ON AIR.
 
