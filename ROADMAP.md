@@ -14,7 +14,8 @@ cannot make:
 1. **Preview test broadcast.** GO LIVE on the preview is a real broadcast on the real database.
    Title `TEST`, far from any announced show, END straight after.
 2. **Faders bay at about 1280x610 in real Chrome.** A scrollbar may clip it.
-3. **Input blip in the first second after GO LIVE.** Look at the INPUT LEVEL bar.
+3. ~~**Input blip in the first second after GO LIVE.** Look at the INPUT LEVEL bar.~~ Done
+   2026-12-11: owner did not notice any blip. No action.
 4. **Phone window on the 31-track folder.** Collapsed list shows the playing track plus six.
 5. **Info card follows the air (D12).** Select a song, let the track change, confirm the card
    returns to ON AIR.
