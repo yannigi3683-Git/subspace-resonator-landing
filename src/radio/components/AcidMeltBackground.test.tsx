@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
-import { AcidMeltBackground } from './AcidMeltBackground';
+import { AcidMeltBackground, FRAG, backingSize } from './AcidMeltBackground';
 
 const realMatchMedia = window.matchMedia;
 afterEach(() => {
@@ -22,6 +22,16 @@ describe('AcidMeltBackground', () => {
     expect(c.className).toContain('opacity-50');
     expect(c.className).toContain('[@media(min-width:768px)_and_(min-height:501px)]:opacity-20');
     expect(c.style.opacity).toBe('');
+  });
+
+  it('asks for full precision where the phone has it: in half precision the noise hash collapses to ~0 and the picture goes flat', () => {
+    expect(FRAG).toMatch(/#ifdef GL_FRAGMENT_PRECISION_HIGH\s*precision highp float;\s*#else\s*precision mediump float;\s*#endif/);
+  });
+
+  it('draws phones at half size and larger screens at quarter size', () => {
+    expect(backingSize(412, 700)).toEqual([206, 350]);
+    expect(backingSize(1440, 900)).toEqual([360, 225]);
+    expect(backingSize(0, 0)).toEqual([1, 1]);
   });
 
   it('starts nothing under prefers-reduced-motion', () => {
