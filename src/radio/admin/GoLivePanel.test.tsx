@@ -957,6 +957,26 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
       expect(screen.queryByTestId('fade-lock')).toBeNull();
     });
 
+    it('the old track ending inside the settle window advances the queue exactly once', async () => {
+      await goLiveWithFiles(['alpha', 'beta', 'gamma']);
+      fireEvent.change(screen.getByLabelText('Crossfade seconds'), { target: { value: '0' } });
+      const outEl = lastAudio();
+      outEl.duration = 100;
+      outEl.currentTime = 98;
+      vi.useFakeTimers();
+      act(() => { outEl.ontimeupdate?.(); });
+      const inEl = lastAudio();
+      (inEl as unknown as { readyState: number }).readyState = 4;
+      act(() => { vi.advanceTimersByTime(1985); });
+      outEl.play.mockClear();
+      act(() => { outEl.onended?.(); }); // the old file hits its end ~15ms after the new one started
+      act(() => { vi.advanceTimersByTime(50); });
+      const rows = playlistJumpRows();
+      expect(rows[1]).toHaveAttribute('aria-current', 'true');
+      expect(rows[2]).not.toHaveAttribute('aria-current', 'true');
+      expect(outEl.play).not.toHaveBeenCalled(); // the old deck is not reloaded and restarted by its own end
+    });
+
     it('a skip inside the window cancels the hand-over: the preloaded track never starts late', async () => {
       const { inEl } = await armGapless();
       (inEl as unknown as { readyState: number }).readyState = 4;

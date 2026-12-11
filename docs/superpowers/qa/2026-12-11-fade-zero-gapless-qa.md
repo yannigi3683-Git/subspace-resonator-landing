@@ -3,7 +3,7 @@
 Spec: `docs/superpowers/specs/2026-12-11-fade-zero-gapless-design.md`.
 
 ## Automated
-- `npx vitest run`: 77 files, 828 passing (814 before).
+- `npx vitest run`: 77 files, 829 passing (814 before).
 - `npx tsc -b` clean.
 
 ## Failability (each check broken on purpose, seen red, restored)
@@ -16,6 +16,7 @@ Spec: `docs/superpowers/specs/2026-12-11-fade-zero-gapless-design.md`.
 | start delay 0 (no 15 ms lead) | panel: starts 15 ms before the end |
 | gapless branch for every fade | panel: a 1 s fade is untouched |
 | no re-arm latch | panel: no re-arm after failed preload |
+| old track ending inside the settle window, fade latch ignored | panel: ended inside the settle window |
 | abort no longer clears the timer AND the holds-track guard removed | panel: skip, pause |
 Note: removing only the timer clear stayed green because `handoffGapless`'s own holds-track guard also stops a
 late start; both layers are intentional, and the pair is covered.

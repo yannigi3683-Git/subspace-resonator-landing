@@ -16,7 +16,7 @@ each; the exact commits are in git.
   in the last 2 seconds cancels the hand-over cleanly.
 - Measured: today's plain cut leaves 6-29 ms of silence; gapless leaves none, with a few ms of overlap
   (rarely 100-250 ms). Other fades (1-30 s) are unchanged.
-- Tests: 77 files, 828 passing.
+- Tests: 77 files, 829 passing.
 
 ## Released 2026-12-11 (PRs #67 and #68, live on subspaceresonator.com)
 
