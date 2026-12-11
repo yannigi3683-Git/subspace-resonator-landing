@@ -24,13 +24,17 @@ cannot make:
 
 Why first: everything below builds on this console, and several days of work sit on two unmerged branches, visible to nobody else.
 
-## 2. Host input (Voicemeeter) going silent mid-show (own session)
+## 2. Host input (Voicemeeter) going silent mid-show (watch item, not closed)
 
 **Deferred by decision, 2026-12-09.** The owner remembers the Voicemeeter input switching off after
 the file deck had played for some minutes. The code check found nothing that removes the input on a
 timer. Unproven candidate: Windows or Voicemeeter drops the capture device, Chrome ends the track,
 nothing listens, and the button still says DISCONNECT INPUT over silence. The new on-air input meter
 (step 1) now makes this visible, so test the current behaviour first and decide from what is seen.
+**Owner tested 2026-12-11: "seems ok"**, with the on-air INPUT LEVEL bar visible. That is one
+test, not proof: the original report came after the file deck had played for some minutes, and the
+cause was never reproduced. No code change. If the input ever goes silent again, the INPUT LEVEL bar
+will show it; note whether the button still said DISCONNECT INPUT, then build the INPUT LOST alarm.
 Candidate fixes: an INPUT LOST alarm with reconnect, switching input mid-show. Detail:
 `CLAUDE.md`, Known Future Tasks.
 
