@@ -8,7 +8,7 @@ import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
 import { probeDuration } from '../rtc/trackDuration';
 import { Publisher } from '../rtc/publisher';
 import { transition, initialState, shouldResumeOnOnline, type FsmState, type ConnectionEvent } from '../rtc/connectionFsm';
-import { shouldStartCrossfade } from '../rtc/crossfade';
+import { shouldStartCrossfade, gaplessStartDelayMs, GAPLESS_SETTLE_MS } from '../rtc/crossfade';
 import { QUALITY_PRESETS, QUALITY_LABELS, isBitrateAdapting, type QualityKey } from '../rtc/audioQuality';
 import { formatClock, formatSetClock } from '../format';
 import { loadHostPrefs, saveHostPrefs } from '../hostPrefs';
@@ -197,6 +197,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // Which track the incoming deck is actually playing, so finalize can refuse to promote it when
   // the queue moved under the fade.
   const fadingInIdRef = useRef<string | null>(null);
+  // Set when a gapless preload gave up (next track not ready): the track's own `ended` does the hard cut,
+  // and timeupdate must not reload the second deck every 250ms. Cleared when the next track starts.
+  const gaplessGaveUpRef = useRef(false);
   // Every deck element ever created. Teardown silences all of them, so an element orphaned by a
   // path we have not found yet still cannot outlive the broadcast.
   const deckElsRef = useRef<HTMLAudioElement[]>([]);
@@ -866,6 +869,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     setCurrentTrackId(cur.id);
     currentNameRef.current = cur.name;
     currentIdRef.current = cur.id;
+    gaplessGaveUpRef.current = false;
     void refreshArtwork(cur.file, cur.id); // sets art-less now-playing first, then art
     const mixer = mixerRef.current;
     const el = mixer ? ensureFileElement(mixer) : audioElRef.current;
@@ -955,7 +959,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       crossfadeSec: crossfadeRef.current,
       autoMix: autoMixRef.current,
       hasNext: !!deckRef.current.next,
-      alreadyFading: crossfadingRef.current,
+      alreadyFading: crossfadingRef.current || gaplessGaveUpRef.current,
     });
     if (fire) startCrossfade();
   }
@@ -987,11 +991,33 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     const sec = crossfadeRef.current;
     loadInto(inEl, nextTrack);
     inEl.currentTime = 0;
+    if (sec === 0) {
+      // Gapless: the next track waits, loaded and silent, and handoffGapless starts it just before the end.
+      const outEl = audioElRef.current;
+      const remaining = outEl ? outEl.duration - outEl.currentTime : 0;
+      crossfadeTimerRef.current = setTimeout(handoffGapless, gaplessStartDelayMs(remaining));
+      return;
+    }
     inEl.play().catch(() => {});
     mixer.rampGain(outId, 0, sec);
     mixer.rampGain(inId, fileGainRef.current, sec);
 
     crossfadeTimerRef.current = setTimeout(() => finalizeCrossfade(), sec * 1000);
+  }
+
+  // FADE 0: start the preloaded track a hair before the current one ends, then let finalizeCrossfade swap
+  // the decks. A deck that is not ready cancels the hand-over (the track's own end does a hard cut).
+  function handoffGapless() {
+    const inEl = altElRef.current;
+    const inId = altIdRef.current;
+    if (!inEl || !inId || !holdsTrack(inEl, fadingInIdRef.current ?? undefined) || !(inEl.readyState >= 3)) {
+      gaplessGaveUpRef.current = true;
+      if (abortCrossfade()) handleDeckNext();
+      return;
+    }
+    mixerRef.current?.setGain(inId, fileGainRef.current);
+    inEl.play().catch(() => {});
+    crossfadeTimerRef.current = setTimeout(finalizeCrossfade, GAPLESS_SETTLE_MS);
   }
 
   function finalizeCrossfade() {

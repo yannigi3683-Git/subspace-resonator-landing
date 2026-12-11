@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import GoLivePanel from './GoLivePanel';
 import { probeDuration } from '../rtc/trackDuration';
 import { HostMixer } from '../rtc/hostMixer';
@@ -886,6 +886,105 @@ describe('GoLivePanel file deck transport (Phase B)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // ── FADE 0: gapless hand-over (spec 2026-12-11-fade-zero-gapless-design.md) ─────────────
+  // At 0 the next track is loaded on the second deck 2s before the end, silent, and started 15ms
+  // before the current one ends. Premixed compilations must not overlap or drop out.
+  describe('FADE 0 is gapless', () => {
+    const liveMixer = () => {
+      const results = vi.mocked(HostMixer).mock.results;
+      return results[results.length - 1].value;
+    };
+
+    // Sets FADE to 0, then drives the active deck into its 2s preload window under fake timers.
+    async function armGapless() {
+      await goLiveWithFiles(['alpha', 'beta']);
+      fireEvent.change(screen.getByLabelText('Crossfade seconds'), { target: { value: '0' } });
+      const outEl = lastAudio();
+      outEl.duration = 100;
+      outEl.currentTime = 98; // 2s left
+      vi.useFakeTimers();
+      act(() => { outEl.ontimeupdate?.(); });
+      return { outEl, inEl: lastAudio() };
+    }
+
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('preloads the next track silently: loaded, not playing, no ramp, edits locked', async () => {
+      const { outEl, inEl } = await armGapless();
+      expect(inEl).not.toBe(outEl);
+      expect(inEl.src).toBeTruthy();
+      expect(inEl.play).not.toHaveBeenCalled();
+      expect(liveMixer().rampGain).not.toHaveBeenCalled();
+      expect(screen.getByTestId('fade-lock')).toBeInTheDocument();
+    });
+
+    it('starts the next track 15ms before the end at the FILE gain, then swaps the decks', async () => {
+      const { outEl, inEl } = await armGapless();
+      (inEl as unknown as { readyState: number }).readyState = 4;
+      act(() => { vi.advanceTimersByTime(1984); });
+      expect(inEl.play).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1); }); // 2000 - 15 = 1985ms
+      expect(inEl.play).toHaveBeenCalledTimes(1);
+      expect(liveMixer().setGain).toHaveBeenCalledWith('file-2', 1);
+      act(() => { vi.advanceTimersByTime(50); }); // settle
+      expect(playlistJumpRows()[1]).toHaveAttribute('aria-current', 'true');
+      expect(outEl.pause).toHaveBeenCalled();
+      expect(screen.queryByTestId('fade-lock')).toBeNull();
+    });
+
+    it('if the next track is not ready it falls back to a plain hard cut, never dead air', async () => {
+      const { outEl, inEl } = await armGapless(); // readyState is never set: not ready
+      act(() => { vi.advanceTimersByTime(1985); });
+      expect(inEl.play).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('fade-lock')).toBeNull();
+      outEl.play.mockClear();
+      act(() => { outEl.onended?.(); }); // the track ends on its own: today's hard cut
+      expect(playlistJumpRows()[1]).toHaveAttribute('aria-current', 'true');
+      expect(outEl.play).toHaveBeenCalled();
+    });
+
+    it('does not re-arm every tick after a failed preload', async () => {
+      const { outEl, inEl } = await armGapless();
+      act(() => { vi.advanceTimersByTime(1985); }); // gives up, not ready
+      const loads = audioInstances.length;
+      const src = inEl.src;
+      outEl.currentTime = 99;
+      act(() => { outEl.ontimeupdate?.(); });
+      expect(audioInstances.length).toBe(loads);
+      expect(inEl.src).toBe(src);
+      expect(screen.queryByTestId('fade-lock')).toBeNull();
+    });
+
+    it('a skip inside the window cancels the hand-over: the preloaded track never starts late', async () => {
+      const { inEl } = await armGapless();
+      (inEl as unknown as { readyState: number }).readyState = 4;
+      fireEvent.click(screen.getByLabelText('Next track'));
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(inEl.play).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('fade-lock')).toBeNull();
+    });
+
+    it('pausing inside the window cancels it too', async () => {
+      const { inEl } = await armGapless();
+      (inEl as unknown as { readyState: number }).readyState = 4;
+      fireEvent.click(screen.getByLabelText('Pause'));
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(inEl.play).not.toHaveBeenCalled();
+    });
+
+    it('a 1s fade is untouched: the next track starts at once on a ramp', async () => {
+      await goLiveWithFiles(['alpha', 'beta']);
+      fireEvent.change(screen.getByLabelText('Crossfade seconds'), { target: { value: '1' } });
+      const outEl = lastAudio();
+      outEl.duration = 100;
+      outEl.currentTime = 99.5;
+      act(() => { outEl.ontimeupdate?.(); });
+      const inEl = lastAudio();
+      expect(inEl.play).toHaveBeenCalled();
+      expect(liveMixer().rampGain).toHaveBeenCalledTimes(2);
+    });
   });
 
   // ── Deck / element desync (the 2026-10-10 incident) ───────────────────────
