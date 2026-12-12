@@ -8,7 +8,7 @@ import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
 import { probeDuration } from '../rtc/trackDuration';
 import { Publisher } from '../rtc/publisher';
 import { transition, initialState, shouldResumeOnOnline, type FsmState, type ConnectionEvent } from '../rtc/connectionFsm';
-import { shouldStartCrossfade } from '../rtc/crossfade';
+import { shouldStartCrossfade, gaplessStartDelayMs, GAPLESS_SETTLE_MS } from '../rtc/crossfade';
 import { QUALITY_PRESETS, QUALITY_LABELS, isBitrateAdapting, type QualityKey } from '../rtc/audioQuality';
 import { formatClock, formatSetClock } from '../format';
 import { loadHostPrefs, saveHostPrefs } from '../hostPrefs';
@@ -106,7 +106,7 @@ const LAMP: Record<LampKind, string> = {
 const WOOD = 'linear-gradient(90deg,#3B2414,#5A3A22 18%,#4A2E1A 50%,#5E3D24 82%,#3B2414)';
 const GRAIN = 'repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)';
 const GAIN_SCALE = [{ t: '+6' }, { t: '0', hot: true }, { t: '-∞' }] as const;
-const FADE_SCALE = [{ t: '30s' }, { t: '15s' }, { t: '1s' }] as const;
+const FADE_SCALE = [{ t: '30s' }, { t: '15s' }, { t: '0s' }] as const;
 
 interface AudioDevice {
   deviceId: string;
@@ -197,6 +197,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // Which track the incoming deck is actually playing, so finalize can refuse to promote it when
   // the queue moved under the fade.
   const fadingInIdRef = useRef<string | null>(null);
+  // Set when a gapless preload gave up (next track not ready): the track's own `ended` does the hard cut,
+  // and timeupdate must not reload the second deck every 250ms. Cleared when the next track starts.
+  const gaplessGaveUpRef = useRef(false);
   // Every deck element ever created. Teardown silences all of them, so an element orphaned by a
   // path we have not found yet still cannot outlive the broadcast.
   const deckElsRef = useRef<HTMLAudioElement[]>([]);
@@ -337,7 +340,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
             const [hhmm, plus] = t.split('+');
             return `ENDS ~${hhmm}${plus ? ` (+${plus} DAY)` : ''}`;
           })();
-    const fades = autoMix && queue.length > 1 ? ` WITH ${crossfadeSec}s FADES` : '';
+    const fades = autoMix && queue.length > 1 ? (crossfadeSec === 0 ? ' GAPLESS' : ` WITH ${crossfadeSec}s FADES`) : '';
     const togo = setTimes.toGoSec === null ? '' : ` · ${formatSetClock(setTimes.toGoSec)}${deckOnAir ? ' TO GO' : ''}${fades}`;
     if (deckOnAir) return `${setTimes.left} LEFT AFTER THIS${togo} · ${end}`;
     const when = setTimes.endAt === null ? '' : status === 'live' ? ' IF THE DECK STARTS NOW' : ' IF YOU GO LIVE NOW';
@@ -866,6 +869,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     setCurrentTrackId(cur.id);
     currentNameRef.current = cur.name;
     currentIdRef.current = cur.id;
+    gaplessGaveUpRef.current = false;
     void refreshArtwork(cur.file, cur.id); // sets art-less now-playing first, then art
     const mixer = mixerRef.current;
     const el = mixer ? ensureFileElement(mixer) : audioElRef.current;
@@ -955,7 +959,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       crossfadeSec: crossfadeRef.current,
       autoMix: autoMixRef.current,
       hasNext: !!deckRef.current.next,
-      alreadyFading: crossfadingRef.current,
+      alreadyFading: crossfadingRef.current || gaplessGaveUpRef.current,
     });
     if (fire) startCrossfade();
   }
@@ -987,11 +991,33 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     const sec = crossfadeRef.current;
     loadInto(inEl, nextTrack);
     inEl.currentTime = 0;
+    if (sec === 0) {
+      // Gapless: the next track waits, loaded and silent, and handoffGapless starts it just before the end.
+      const outEl = audioElRef.current;
+      const remaining = outEl ? outEl.duration - outEl.currentTime : 0;
+      crossfadeTimerRef.current = setTimeout(handoffGapless, gaplessStartDelayMs(remaining));
+      return;
+    }
     inEl.play().catch(() => {});
     mixer.rampGain(outId, 0, sec);
     mixer.rampGain(inId, fileGainRef.current, sec);
 
     crossfadeTimerRef.current = setTimeout(() => finalizeCrossfade(), sec * 1000);
+  }
+
+  // FADE 0: start the preloaded track a hair before the current one ends, then let finalizeCrossfade swap
+  // the decks. A deck that is not ready cancels the hand-over (the track's own end does a hard cut).
+  function handoffGapless() {
+    const inEl = altElRef.current;
+    const inId = altIdRef.current;
+    if (!inEl || !inId || !holdsTrack(inEl, fadingInIdRef.current ?? undefined) || !(inEl.readyState >= 3)) {
+      gaplessGaveUpRef.current = true;
+      if (abortCrossfade()) handleDeckNext();
+      return;
+    }
+    mixerRef.current?.setGain(inId, fileGainRef.current);
+    inEl.play().catch(() => {});
+    crossfadeTimerRef.current = setTimeout(finalizeCrossfade, GAPLESS_SETTLE_MS);
   }
 
   function finalizeCrossfade() {
@@ -1426,7 +1452,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       <Fader
                         name="FADE"
                         label="Crossfade seconds"
-                        min={1} max={30} step={1}
+                        min={0} max={30} step={1}
                         value={crossfadeSec}
                         scale={FADE_SCALE}
                         amber
@@ -1952,7 +1978,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 <span className={HINT}>
                   {defaultsDirty
                     ? 'Save current values as the default for future broadcasts.'
-                    : `Default: ${savedPrefs.bufferSec.toFixed(1)}s buffer, ${savedPrefs.crossfadeSec}s fade.`}
+                    : `Default: ${savedPrefs.bufferSec.toFixed(1)}s buffer, ${savedPrefs.crossfadeSec === 0 ? 'gapless' : `${savedPrefs.crossfadeSec}s fade`}.`}
                 </span>
               </div>
             </Rack>

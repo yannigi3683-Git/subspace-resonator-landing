@@ -12,6 +12,10 @@ public show, so on the next one watch for:
 - Sound staying on after pressing play mid-crossfade (spec D13), and the next crossfade fading in.
 - The INPUT LEVEL bar on air, and the track name clearing when the file is paused.
 - The faders bay at about 1280x610 in real Chrome (possible scrollbar clip; owner may skip).
+- FADE 0 (released 2026-12-12) on a full premixed set: any transition that clicks or doubles. Known and
+  accepted: a rare 100-250 ms overlap in the measurement (3 in 86 runs, cause unknown).
+- Found while reading, NOT measured: the very first normal crossfade of a session ramps the incoming deck from
+  gain 1 (no fade-in), because `HostMixer.mountSource` starts every deck at 1. Measure before fixing.
 
 Skipped by owner decision, 2026-12-11: the 31-track phone window on a real phone (a narrow desktop window
 looked right). Done and working: input blip check (none seen), D12 info card.
