@@ -3,14 +3,6 @@
 What is next, in recommended order, with the reasoning. What already shipped is in
 [CHANGELOG.md](CHANGELOG.md). Last updated 2026-12-11 (the file was created that day).
 
-## 0. Merge FADE 0 (gapless) when the owner says so
-
-Built on `feat/fade-zero-gapless`, not merged. Owner tested it on the preview on 2026-12-12 with a premixed
-compilation: the switch is barely felt, accepted as it is. `GAPLESS_LEAD_MS` stays 15. Known and accepted: a rare 100-250 ms overlap in the
-measurement (3 in 86 runs, cause unknown). Found while reading, NOT measured: the very first normal crossfade of
-a session ramps the incoming deck from gain 1 (no fade-in); `HostMixer.mountSource` starts every deck at 1.
-Not touched here; measure before fixing.
-
 ## 1. Watch the first real show on the new console
 
 The host console work (H2, live input meter, info card follows the air, the crossfade silence fix) went to
@@ -20,6 +12,10 @@ public show, so on the next one watch for:
 - Sound staying on after pressing play mid-crossfade (spec D13), and the next crossfade fading in.
 - The INPUT LEVEL bar on air, and the track name clearing when the file is paused.
 - The faders bay at about 1280x610 in real Chrome (possible scrollbar clip; owner may skip).
+- FADE 0 (released 2026-12-12) on a full premixed set: any transition that clicks or doubles. Known and
+  accepted: a rare 100-250 ms overlap in the measurement (3 in 86 runs, cause unknown).
+- Found while reading, NOT measured: the very first normal crossfade of a session ramps the incoming deck from
+  gain 1 (no fade-in), because `HostMixer.mountSource` starts every deck at 1. Measure before fixing.
 
 Skipped by owner decision, 2026-12-11: the 31-track phone window on a real phone (a narrow desktop window
 looked right). Done and working: input blip check (none seen), D12 info card.
