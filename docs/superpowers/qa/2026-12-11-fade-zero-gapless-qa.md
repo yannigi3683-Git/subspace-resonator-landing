@@ -25,6 +25,7 @@ late start; both layers are intentional, and the pair is covered.
 Hard cut 6-29 ms gap. Gapless 0 ms gap (two 5.8 ms in a first batch), typical overlap 6-17 ms, 3 outliers of
 104-244 ms in 86 runs, cause unknown. Details in the spec's Results.
 
-## Owner test on the preview (owed)
-1. Set FADE to 0 on a premixed compilation, GO LIVE (title TEST, far from announced shows), listen to 3-4
-   transitions on a phone listener. 2. Press NEXT / PAUSE in the 2 s before an end. 3. END BROADCAST.
+## Owner test on the preview (2026-12-12)
+Owner's report: "its ok at 0 there is very low amount of felt switch between track to track in premixed
+compilation". So the hand-over is barely noticeable and accepted as it is; `GAPLESS_LEAD_MS` stays 15.
+Not reported: pressing NEXT / PAUSE in the last 2 s (covered by the panel tests only).

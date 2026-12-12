@@ -3,11 +3,10 @@
 What is next, in recommended order, with the reasoning. What already shipped is in
 [CHANGELOG.md](CHANGELOG.md). Last updated 2026-12-11 (the file was created that day).
 
-## 0. Test FADE 0 (gapless) on a preview, then decide to merge
+## 0. Merge FADE 0 (gapless) when the owner says so
 
-Built on `feat/fade-zero-gapless`, not merged. Owner test: premixed compilation, FADE 0, listen to 3-4
-transitions (see `docs/superpowers/qa/2026-12-11-fade-zero-gapless-qa.md`). Tune `GAPLESS_LEAD_MS` (15) only if
-a transition clicks or doubles on the host PC. Known and accepted: a rare 100-250 ms overlap in the
+Built on `feat/fade-zero-gapless`, not merged. Owner tested it on the preview on 2026-12-12 with a premixed
+compilation: the switch is barely felt, accepted as it is. `GAPLESS_LEAD_MS` stays 15. Known and accepted: a rare 100-250 ms overlap in the
 measurement (3 in 86 runs, cause unknown). Found while reading, NOT measured: the very first normal crossfade of
 a session ramps the incoming deck from gain 1 (no fade-in); `HostMixer.mountSource` starts every deck at 1.
 Not touched here; measure before fixing.
