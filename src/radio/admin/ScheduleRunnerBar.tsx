@@ -17,7 +17,7 @@ interface Props {
 const REMIND_WITHIN_MS = 3 * 60 * 60_000;
 const URGENT_WITHIN_MS = 15 * 60_000;
 const NB = '\u00a0';
-const BTN = 'font-mono text-[11px] tracking-widest min-h-[44px] px-4 border shrink-0';
+const BTN = 'font-mono text-[11px] tracking-widest min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-4 border rounded-[5px] shrink-0';
 
 const hhmm = (ms: number) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: ISRAEL, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
@@ -52,70 +52,73 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
         : phase === 'starting' ? 'SCHEDULE RUNNER STARTING'
           : phase === 'ending' ? 'SCHEDULE RUNNER ENDING'
             : 'SCHEDULE RUNNER ARMED';
+  const idle = armed && !failed && !onAir && !next;
   // Red tint is for a failure (or a show minutes away that will not start); red border alone is on
-  // air; amber is "act before it matters".
-  const tone = failed || urgent ? 'border-red-500/70 bg-red-500/[0.06]'
-    : remind ? 'border-amber-500/60'
-      : !armed ? 'border-border'
-        : onAir ? 'border-red-500/50' : 'border-emerald-500/50';
-  const labelTone = failed ? 'text-red-400' : !armed ? 'text-muted-foreground' : onAir ? 'text-red-400' : 'text-emerald-300';
+  // air; amber is "act before it matters" or armed with nothing to play.
+  const tone = failed || urgent ? 'border-[#FF8A84] bg-[rgba(217,43,37,.10)]'
+    : remind || idle ? 'border-[#FF9F1C]'
+      : !armed ? 'border-[#9A9DA5]'
+        : onAir ? 'border-[#FF8A84]' : 'border-[#34D399] bg-[rgba(52,211,153,.08)]';
+  const labelTone = failed || onAir ? 'text-[#FF8A84]' : idle ? 'text-[#FFC877]' : !armed ? 'text-[#C2BDB1]' : 'text-[#6EE7B7]';
+  const lamp = failed || onAir ? 'bg-[#D92B25] animate-pulse' : idle ? 'bg-[#FF9F1C]' : !armed ? 'border border-[#9A9DA5]' : 'bg-[#34D399]';
+  const statusText = armed
+    ? next && Number.isFinite(nextStart)
+      ? onAir ? `Now: ${next.title}, started ${hhmm(nextStart)} Israel` : `Next: ${nextLine}`
+      : 'Nothing to play: no upcoming show has files on this device.'
+    : !remind
+      ? nextLine && nextFiles ? `Next with files: ${nextLine}` : 'No upcoming show has files on this device.'
+      : null;
 
   return (
-    <section aria-label="SCHEDULE RUNNER" className={`border ${tone} p-3 flex flex-col gap-3 mb-6`}>
+    <section aria-label="SCHEDULE RUNNER" className={`rounded-[5px] border border-l-4 ${tone} bg-[#141518] px-3 py-1.5 flex flex-col gap-1.5`}>
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex flex-col gap-0.5">
-          <span className={`font-mono text-[11px] tracking-widest ${labelTone}`}>{label}</span>
-          {armed ? (
-            <>
-              <span className="font-mono text-[11px] text-white break-words">
-                {next && Number.isFinite(nextStart)
-                  ? onAir ? `Now: ${next.title}, started ${hhmm(nextStart)} Israel` : `Next: ${nextLine}`
-                  : 'No upcoming show has files on this device.'}
-              </span>
-              {lastCheckAt !== null && (phase === 'preflight' || phase === 'armed') && (
-                <span className="font-mono text-[10px] text-muted-foreground">Checks OK {ago(now - lastCheckAt)}</span>
-              )}
-            </>
-          ) : !remind && (
-            <span className="font-mono text-[11px] text-muted-foreground break-words">
-              {nextLine && nextFiles ? `Next with files: ${nextLine}` : 'No upcoming show has files on this device.'}
-            </span>
+        <div className="min-w-0 flex flex-col lg:flex-row lg:items-center gap-x-3 gap-y-0.5">
+          <span className={`flex items-center gap-2 shrink-0 font-mono text-[12px] tracking-widest ${labelTone}`}>
+            <span aria-hidden="true" className={`inline-block w-2.5 h-2.5 rounded-full ${lamp}`} />
+            {label}
+          </span>
+          {statusText && (
+            <span className="font-mono text-[11px] text-[#F5F1E8] lg:truncate break-words min-w-0">{statusText}</span>
           )}
+          {armed && lastCheckAt !== null && (phase === 'preflight' || phase === 'armed') && (
+            <span className="font-mono text-[10px] text-[#C2BDB1] shrink-0">Checks OK {ago(now - lastCheckAt)}</span>
+          )}
+          <span className="font-mono text-[11px] text-[#C2BDB1] lg:truncate min-w-0">
+            {armed ? (onAir ? '' : 'Scheduled shows start and end by themselves.') : 'Scheduled shows will NOT start by themselves.'}
+          </span>
         </div>
         {armed ? (
-          <div className="flex flex-col items-end gap-1 shrink-0">
-            <button type="button" onClick={() => void runner.disarm()} className={`${BTN} border-border text-muted-foreground hover:text-white hover:border-white/40`}>
-              DISARM
-            </button>
-          </div>
+          <button type="button" onClick={() => void runner.disarm()} className={`${BTN} border-[#9A9DA5] text-[#C2BDB1] hover:text-[#F5F1E8] hover:border-[#EDE5CF]`}>
+            DISARM
+          </button>
         ) : (
           <button type="button" disabled={busy} onClick={() => void runner.arm()}
-            className={`${BTN} ${busy ? 'border-border text-muted-foreground/60' : 'border-primary text-white bg-primary/20 hover:bg-primary/30'}`}>
+            className={`${BTN} ${busy ? 'border-[#9A9DA5] text-[#C2BDB1]/60' : 'border-[#EDE5CF] text-[#EDE5CF] hover:bg-[#EDE5CF]/10'}`}>
             {busy ? 'ARMING...' : 'ARM'}
           </button>
         )}
       </div>
 
       {armed && onAir && (
-        <p className="font-mono text-[10px] text-muted-foreground leading-relaxed">DISARM keeps the show on air. You end it.</p>
+        <p className="font-mono text-[10px] text-[#C2BDB1] leading-relaxed">DISARM keeps the show on air. You end it.</p>
       )}
       {(failed || remind) && (
-        <p role="alert" className={`font-mono text-[11px] flex gap-2 leading-relaxed ${failed || urgent ? 'text-red-400' : 'text-amber-400'}`}>
+        <p role="alert" className={`font-mono text-[11px] flex gap-2 leading-relaxed ${failed || urgent ? 'text-[#FF8A84]' : 'text-[#FFC877]'}`}>
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{failed ? `START FAILED: ${failure}` : `${next?.title}, ${hhmm(nextStart)} Israel. Not armed: it will not start.`}</span>
         </p>
       )}
       {otherConsole && (
-        <p className="font-mono text-[11px] text-amber-400 leading-relaxed">
+        <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">
           Armed on another console ({otherConsole.label}){otherConsole.seenAt ? `, seen ${ago(now - Date.parse(otherConsole.seenAt))}` : ''}
         </p>
       )}
-      {notice && <p className="font-mono text-[11px] text-amber-400 leading-relaxed">{notice}</p>}
+      {notice && <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">{notice}</p>}
       {armed && onPhone && (
-        <p className="font-mono text-[11px] text-amber-400 leading-relaxed">Keep Chrome in front until the show ends.</p>
+        <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">Keep Chrome in front until the show ends.</p>
       )}
       {last && (
-        <p className="font-mono text-[11px] text-muted-foreground leading-relaxed">
+        <p className="font-mono text-[11px] text-[#C2BDB1] leading-relaxed">
           {last.outcome === 'ended' && `Last: ${last.title} ended ${hhmm(last.at)}, chat log saved`}
           {last.outcome === 'missed' && `MISSED: ${last.title} (did not start by ${hhmm(last.at)})`}
           {last.outcome === 'host_ended' && `Last: ${last.title}, taken over at ${hhmm(last.at)}`}
@@ -123,15 +126,13 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
       )}
 
       {next && nextFiles && (
-        <div className="border-t border-border pt-3">
-          <RepeatControl show={next} totalMs={nextFiles.totalMs} zone={zone} idPrefix="arm-end-at"
-            onRepeat={(until) => onRepeat(next.id, until)} />
-        </div>
+        <RepeatControl inline show={next} totalMs={nextFiles.totalMs} zone={zone} idPrefix="arm-end-at"
+          onRepeat={(until) => onRepeat(next.id, until)} />
       )}
 
       {!armed && (
-        <p className="font-mono text-[10px] text-muted-foreground leading-relaxed">
-          Arm on the device holding the files. Reload disarms.
+        <p className="[@media(max-height:820px)]:hidden font-mono text-[10px] text-[#C2BDB1] leading-relaxed">
+          Arm on the device holding the files. Reloading the page disarms.
         </p>
       )}
     </section>

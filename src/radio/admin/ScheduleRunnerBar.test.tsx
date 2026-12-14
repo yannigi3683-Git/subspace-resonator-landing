@@ -39,16 +39,30 @@ describe('ScheduleRunnerBar', () => {
   it('OFF warns in amber when a show with files starts within 3 hours, red within 15 min', () => {
     const { unmount } = setup({}, { now: T - 2 * 60 * MIN });
     expect(screen.getByRole('alert')).toHaveTextContent('Psy Night Vol. 7, 22:00 Israel. Not armed: it will not start.');
-    expect(screen.getByRole('alert').className).toContain('text-amber-400');
+    expect(screen.getByRole('alert').className).toContain('text-[#FFC877]');
     expect(screen.queryByText(/Next with files/)).toBeNull();
     unmount();
     setup({}, { now: T - 10 * MIN });
-    expect(screen.getByRole('alert').className).toContain('text-red-400');
+    expect(screen.getByRole('alert').className).toContain('text-[#FF8A84]');
   });
 
   it('no reminder when another console is armed for it', () => {
     setup({ otherConsole: { label: 'Android phone', seenAt: null } }, { now: T - 2 * 60 * MIN });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says plainly what OFF and ARMED mean for scheduled shows', () => {
+    const { unmount } = setup({});
+    expect(screen.getByText('Scheduled shows will NOT start by themselves.')).toBeInTheDocument();
+    unmount();
+    setup({ armed: true, phase: 'armed' });
+    expect(screen.getByText('Scheduled shows start and end by themselves.')).toBeInTheDocument();
+  });
+
+  it('armed with nothing to play is amber, not green', () => {
+    setup({ armed: true, phase: 'armed', next: null, nextFiles: null });
+    expect(screen.getByText(/Nothing to play/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'SCHEDULE RUNNER' }).className).toContain('border-[#FF9F1C]');
   });
 
   it('says when no upcoming show has files here', () => {
