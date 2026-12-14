@@ -69,7 +69,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 </style>
 </head>
 <body>
-<div class="strip">SUBSPACE RADIO · RELEASE 2 · SCHEDULE RUNNER <span>Test session 1 · preview only, nothing goes to the live site</span></div>
+<div class="strip">SUBSPACE RADIO · RELEASE 2 · SCHEDULE RUNNER <span>Test session 1 (new console) · preview only, nothing goes to the live site</span></div>
 
 <header class="band"><div class="wrap">
   <h1>Three test shows that start and end by themselves</h1>
@@ -288,7 +288,10 @@ git pull --ff-only</pre></div>
     <li data-k="b3">Run its self-test (proves the test above can catch a hole):
       <div class="code"><button class="copy" type="button">Copy</button><pre>node scripts/rls-probe.mjs --selftest</pre></div>
       <span class="expect">last line <code>SELFTEST OK: all nn checks caught the privileged writes</code>.</span></li>
-    <li data-k="b4">Copy the last line of each run into the results form at the bottom. Then go back to your usual branch whenever you like: <code>git switch master</code>.</li>
+    <li data-k="b4">Check the preview's server part is alive:
+      <div class="code"><button class="copy" type="button">Copy</button><pre>npm run check:api -- https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/api/rtc-session</pre></div>
+      <span class="expect">the last line says <code>API ALIVE</code>. <code>API BROKEN</code> means stop and send me the line.</span></li>
+    <li data-k="b5">Copy the last line of each run into the results form at the bottom. Then go back to your usual branch whenever you like: <code>git switch master</code>.</li>
   </ol>
 </div></section>
 
@@ -301,11 +304,11 @@ git pull --ff-only</pre></div>
     <li data-k="c3">On the TEST 1 row press <span class="k">FILES</span>, then <span class="k">ADD FILES</span> and pick the two tracks. Leave NEON SHOWS on <span class="k">TRACK NAMES</span> and PLAYBACK on <span class="k">PLAY ONCE</span>.
       <span class="expect">both tracks with their lengths and a total.</span></li>
     <li data-k="c4">In the SCHEDULE RUNNER bar at the top press <span class="k">ARM</span>.
-      <span class="expect">SCHEDULE RUNNER ARMED, <i>Next: TEST 1 at HH:MM Israel</i>.</span></li>
+      <span class="expect">a green dot and SCHEDULE RUNNER ARMED, <i>Next: TEST 1 at HH:MM Israel</i> and <i>Scheduled shows start and end by themselves.</i> The bar is one row under the HOST CONSOLE title. Before you press ARM it reads <i>SCHEDULE RUNNER OFF</i> and <i>will NOT start by themselves</i>.</span></li>
     <li data-k="c5">On the phone, open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>. Do not sign in.
       <span class="expect">the countdown to TEST 1.</span></li>
     <li data-k="c6">Leave the console window open and in front. Open <a href="https://time.is/Jerusalem">time.is</a> on the phone or a second screen and note, to the second:
-      when the bar says <i>Checks OK</i> (around 10 min before), when it turns <b>ON AIR</b> (aim: 45 s before the start), and when the first track starts moving under WHAT'S GOING OUT on the <span class="k">BROADCAST</span> tab (aim: the start time, give or take 2 s). Switch to that tab after the bar says Checks OK; the bar stays on every tab.</li>
+      when the bar says <i>Checks OK</i> (around 10 min before), when it turns <b>ON AIR</b> (aim: 45 s before the start), and when the first track starts playing (aim: the start time, give or take 2 s). On the <span class="k">BROADCAST</span> tab you see it as the track name on the black sign above FILE DECK and a moving row in the deck. Switch to that tab after the bar says Checks OK; the bar stays on every tab.</li>
     <li data-k="c7">On the phone: when the gate appears, enter and listen. Note the track name in neon under the DJ.</li>
     <li data-k="c8">Wait. About 30 s after the second track ends the show should end by itself.
       <span class="expect">the bar back to ARMED with <i>Last: TEST 1 ended HH:MM, chat log saved</i>, a chat log file in Downloads, and the phone back on the standby screen.</span></li>
