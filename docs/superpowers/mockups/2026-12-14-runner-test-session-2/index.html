@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runner test session 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field test sheet for one owner, calm and exact, every step one action.
+   IDEA: the printed checklist a sound engineer clips to the desk before a show.
+   PICTURE: the show's timeline (checks, on air, music, end) drawn large at the top.
+   COLOUR and TYPE: cobalt strip, white sheet, black ink, pale zones; Space Grotesk + Inter.
+   LAYOUT: title strip, timeline, then parts A to F as numbered steps, results form last. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111318,#e8ebf5);--mute:light-dark(#4b5160,#a3a9bb);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d3d9ea,#273050);--cobalt:#1240e0;--cob-ink:light-dark(#1240e0,#8ea8ff);--warn:light-dark(#8a4b00,#ffc074);--warn-bg:light-dark(#fff4e3,#2a1e0c);--ok:light-dark(#0b6b3a,#7fe0a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,5vw,46px);font-weight:600}
+h2{font-size:26px;font-weight:600;margin-bottom:6px}
+h3{font-size:18px;font-weight:600;margin:22px 0 6px}
+a{color:var(--cob-ink)}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+code{overflow-wrap:anywhere}
+.strip{background:var(--cobalt);color:#fff;padding:14px max(5vw,16px);font:600 15px "Space Grotesk",sans-serif;display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.strip span{opacity:.85;font-weight:500}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1000px;margin:0 auto}
+.lead{font-size:17px;max-width:66ch;color:var(--mute);margin:12px 0 0}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px;margin-top:22px}
+.links a{display:block;padding:12px 14px;border:1.5px solid var(--cobalt);text-decoration:none;color:var(--ink);min-height:44px}
+.links b{display:block;font-family:"Space Grotesk",sans-serif;color:var(--cob-ink)}
+.links small{display:block;color:var(--mute);overflow-wrap:anywhere;font-size:13px}
+.tl{margin-top:28px;background:var(--zone);padding:20px;border:1px solid var(--line)}
+.tl ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;position:relative}
+.tl li{padding:34px 10px 0 0;position:relative}
+.tl li::before{content:"";position:absolute;top:10px;left:0;right:0;height:3px;background:var(--line)}
+.tl li::after{content:"";position:absolute;top:3px;left:0;width:17px;height:17px;border-radius:50%;background:var(--bg);border:3px solid var(--cobalt)}
+.tl li.hot::after{background:var(--cobalt)}
+.tl .t{font:600 20px "Space Grotesk",sans-serif;white-space:nowrap}
+.tl .d{font-size:14px;color:var(--mute)}
+.warn{background:var(--warn-bg);border-left:4px solid var(--warn);padding:14px 16px;margin:20px 0;color:var(--ink)}
+.warn b{color:var(--warn)}
+.part{border-top:1px solid var(--line)}
+.meta{color:var(--mute);font-size:14px;margin:0 0 10px}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0 0}
+ol.steps>li{counter-increment:s;position:relative;padding:12px 0 12px 54px;border-bottom:1px dashed var(--line)}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:10px;width:36px;height:36px;display:grid;place-items:center;border:2px solid var(--cobalt);font:600 16px "Space Grotesk",sans-serif;color:var(--cob-ink)}
+ol.steps>li.done::before{content:"\2713";background:var(--cobalt);color:#fff}
+.tick{float:right;margin-left:12px;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);background:transparent;color:var(--mute);font:600 13px Inter,sans-serif;cursor:pointer}
+li.done .tick{color:var(--ok);border-color:var(--ok)}
+.expect{display:block;margin-top:6px;color:var(--ok);font-size:15px}
+.expect::before{content:"You should see: ";font-weight:600}
+.code{position:relative;margin:10px 0}
+.code pre{background:var(--zone);border:1px solid var(--line);padding:14px;margin:0;overflow:auto;max-height:340px;white-space:pre}
+.copy{position:absolute;top:6px;right:6px;min-height:44px;padding:0 16px;background:var(--cobalt);color:#fff;border:0;font:600 14px Inter,sans-serif;cursor:pointer}
+.k{display:inline-block;border:1px solid var(--line);padding:0 6px;font:600 14px "JetBrains Mono",monospace;white-space:nowrap}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
+.form{display:grid;gap:14px;margin-top:16px}
+.form label{display:grid;gap:4px;font-weight:600;font-size:15px}
+.form input,.form textarea{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+.form fieldset{border:1px solid var(--line);padding:14px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.form legend{font:600 16px "Space Grotesk",sans-serif;padding:0 6px}
+.big{min-height:48px;padding:0 22px;background:var(--cobalt);color:#fff;border:0;font:600 16px Inter,sans-serif;cursor:pointer;justify-self:start}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:700px){.tl ol{grid-template-columns:1fr;gap:6px}.tl li{padding:2px 0 8px 34px}.tl li::before{top:0;bottom:0;left:7px;width:3px;height:auto;right:auto}.tl li::after{top:4px}ol.steps>li{padding-left:48px}}
+@media (prefers-reduced-motion:no-preference){ol.steps>li::before{transition:background .2s}}
+</style>
+</head>
+<body>
+<div class="strip">SUBSPACE RADIO · RELEASE 2 · SCHEDULE RUNNER <span>Test session 2 · preview only, nothing goes to the live site</span></div>
+
+<header class="band"><div class="wrap">
+  <h1>The PC locked, then the phone as broadcaster</h1>
+  <p class="lead">About 1 hour 45 min. The database is already done and Test 1 passed, so there is no setup. Three short TEST shows: the PC locked and repeating a track (Test 2), your Android phone with Chrome in front (Test 3), and the phone with its screen locked (Test 4). Tick each step as you go; the ticks stay on this device.</p>
+  <div class="links">
+    <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin"><b>Host console (preview)</b><small>https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin</small></a>
+    <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio"><b>Guest room (preview)</b><small>https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio</small></a>
+    <a href="https://time.is/Jerusalem"><b>Exact Israel clock, with seconds</b><small>time.is/Jerusalem</small></a>
+  </div>
+  <div class="warn"><b>The preview uses the real station.</b> A TEST show appears on the real <code>/radio</code> page, and when it goes on air, anyone waiting there sees it. So: start only when no real show is planned for the next 3 hours (a safety margin; the tests take under 2 hours), call every show <b>TEST</b>, and delete them at the end (Part G). Keep the restreamer off, as in session 1.</div>
+  <div class="warn"><b>Before you start:</b> wait until Vercel has rebuilt the preview for the newest commit, then reload the host console once so you have the latest bar. The bar is now wider on the SCHEDULE tab, so the line <i>Next: TEST 2 at HH:MM Israel</i> should be readable in full.</div>
+</div></header>
+
+<section class="band part" id="d"><div class="wrap">
+  <h2>D. Test 2: PC locked, REPEAT chosen at ARM (about 30 min)</h2>
+  <p class="meta">Have ready: one track of 3 to 4 minutes on the PC. Phone in your hand as the guest. This test sets REPEAT on the ARM bar, the option you asked for.</p>
+  <ol class="steps">
+    <li data-k="d1">On the PC open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin">host console</a> and sign in. Do not press GO LIVE.</li>
+    <li data-k="d2">Tab <span class="k">SCHEDULE</span>, NEW SHOW: <code>TEST 2</code>, start <b>15 minutes from now</b>, <span class="k">ADD TO SCHEDULE</span>.</li>
+    <li data-k="d3">TEST 2 row: <span class="k">FILES</span>, <span class="k">ADD FILES</span>, pick the one track. Leave PLAYBACK alone.</li>
+    <li data-k="d4">In the SCHEDULE RUNNER bar press <span class="k">REPEAT</span> under PLAYBACK and set END AT to <b>10 minutes after TEST 2 starts</b>. Then press <span class="k">ARM</span>.
+      <span class="expect">a green bar: ARMED, <i>Next: TEST 2 at HH:MM Israel</i> in full, and END AT holding your time. The FILES row of TEST 2 shows REPEAT too.</span></li>
+    <li data-k="d5">On the phone open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>, tap the padlock and sign in as host.
+      <span class="expect">a line at the top, green: <i>SCHEDULE RUNNER · armed on Windows PC · next TEST 2 HH:MM · seen … ago</i>.</span></li>
+    <li data-k="d6">At least 3 minutes before the start, lock the PC with <span class="k">Win + L</span> and step away. Watch only the phone from now on.</li>
+    <li data-k="d7">Note when you hear music on the phone, that the track repeats from the beginning when it ends, and when the show ends.
+      <span class="expect">music at about the start time, the track loops, and the show ends at END AT even in the middle of the track. The phone line turns <i>on air</i> and back to <i>armed</i>.</span></li>
+    <li data-k="d8">Unlock the PC and look at the bar and Downloads.
+      <span class="expect">Last: TEST 2 ended HH:MM, chat log saved, and a chat log file in Downloads.</span></li>
+  </ol>
+</div></section>
+
+<section class="band part" id="e"><div class="wrap">
+  <h2>E. Test 3: Android phone as broadcaster, Chrome in front (about 30 min)</h2>
+  <p class="meta">Have ready: one or two short tracks stored on the phone. The PC becomes the guest.</p>
+  <ol class="steps">
+    <li data-k="e1">On the PC console press <span class="k">DISARM</span>. Only one device can be armed at a time.</li>
+    <li data-k="e2">On the phone in Chrome open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin">host console</a> (you are already signed in, or sign in).</li>
+    <li data-k="e3">SCHEDULE tab, NEW SHOW: <code>TEST 3</code>, start <b>15 minutes from now</b>. On its row: <span class="k">FILES</span>, <span class="k">ADD FILES</span>, pick the tracks, PLAY ONCE.
+      <span class="expect">an amber phone note about keeping Chrome in front. That is a reminder, not a block.</span></li>
+    <li data-k="e4">Tap <span class="k">ARM</span> on the phone.
+      <span class="expect">SCHEDULE RUNNER ARMED and <i>Keep Chrome in front until the show ends.</i></span></li>
+    <li data-k="e5">On the PC open an <b>Incognito</b> window (<span class="k">Ctrl + Shift + N</span>) and in it the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>, so it is a plain guest and not you as host.</li>
+    <li data-k="e6">Put the phone down with Chrome in front and do not touch it. Note whether the screen stays on by itself until the start.
+      <span class="expect">it stays on (the console asks Chrome to keep it awake). If it goes dark, write down how many minutes it took.</span></li>
+    <li data-k="e7">On the PC guest window: enter at the gate, listen, and note the on-air time, the music start, the sound quality and when it ends.
+      <span class="expect">on air 45 s before, music at the start, ends 30 s after the last track, a chat log file in the phone's Downloads.</span></li>
+    <li data-k="e8">On the phone press <span class="k">DISARM</span>.</li>
+  </ol>
+</div></section>
+
+<section class="band part" id="f"><div class="wrap">
+  <h2>F. Test 4: the same phone with the screen locked (about 25 min)</h2>
+  <p class="meta">This is the hard one. A locked Android phone may stop the page, so a failure here is a useful result, not a mistake. Keep the PC guest window from Test 3 open (or open it again in Incognito).</p>
+  <ol class="steps">
+    <li data-k="f1">On the phone, console, SCHEDULE tab: NEW SHOW <code>TEST 4</code>, start <b>15 minutes from now</b>, FILES with one short track (2 to 3 minutes), PLAY ONCE. Tap <span class="k">ARM</span>.</li>
+    <li data-k="f2">Wait until the bar says <i>Checks OK</i> (about 10 minutes before the start). Then press the phone's power button to <b>lock the screen</b>. Do not open anything else.</li>
+    <li data-k="f3">Watch the PC guest window only. Note the time it goes ON AIR (aim: 45 s before the start), the time music starts, and whether it ends by itself.
+      <span class="expect">either the same as Test 3, or a clear failure: the show never starts, starts late, or stops part-way. Write down which, and the times.</span></li>
+    <li data-k="f4">Wake the phone and look at the bar and the phone line.
+      <span class="expect">if it worked: Last: TEST 4 ended. If it did not: write down exactly what the bar says (for example MISSED or START FAILED). Take a screenshot.</span></li>
+    <li data-k="f5">On the phone press <span class="k">DISARM</span> if it still says ARMED.</li>
+  </ol>
+  <p class="note">If Test 4 fails, that is expected on some phones. I will change the phone warning in the app to say so plainly. Battery saver and Chrome in the background are tested after this, only if the locked screen works.</p>
+</div></section>
+
+<section class="band part" id="g"><div class="wrap">
+  <h2>G. Clean up (5 min)</h2>
+  <ol class="steps">
+    <li data-k="g1">Make sure nothing is armed: the bar says SCHEDULE RUNNER OFF on the PC and on the phone.</li>
+    <li data-k="g2">SCHEDULE tab: for TEST 2, TEST 3 and TEST 4 press <span class="k">DELETE</span>, then <span class="k">DELETE</span> again to confirm.
+      <span class="expect">the list holds only your real shows. Their copied files on each device are removed with them.</span></li>
+    <li data-k="g3">Open the real <a href="https://subspaceresonator.com/radio">subspaceresonator.com/radio</a> in a fresh tab and check no TEST show is listed.</li>
+  </ol>
+</div></section>
+
+<section class="band part" id="tell"><div class="wrap">
+  <h2>What to tell me afterwards</h2>
+  <p class="meta">No form. Write it in the chat, short, one line each. Times to the second where you have them.</p>
+  <ul>
+    <li><b>Test 2:</b> music heard at (time), did the track repeat, did it end at END AT in the middle of the track, did the phone line turn green then on air then armed, chat file saved.</li>
+    <li><b>Test 3:</b> did the phone screen stay on, on-air time and music time, sound OK on the PC, ended by itself, chat file on the phone.</li>
+    <li><b>Test 4:</b> did it start, on-air and music times, did it end, what the bar said when you woke the phone (screenshot).</li>
+    <li><b>Anything odd:</b> a red line, a screen that looked wrong, text that was cut off.</li>
+  </ul>
+</div></section>
+
+<script>
+{
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+  const PFX = 'runner-test-2:';
+  for (const li of document.querySelectorAll('ol.steps>li[data-k]')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tick';
+    const paint = () => { const d = li.classList.contains('done'); b.textContent = d ? 'Done' : 'Tick'; b.setAttribute('aria-pressed', String(d)); };
+    if (store.get(PFX + li.dataset.k) === '1') li.classList.add('done');
+    b.addEventListener('click', () => { li.classList.toggle('done'); store.set(PFX + li.dataset.k, li.classList.contains('done') ? '1' : '0'); paint(); });
+    paint(); li.prepend(b);
+  }
+}
+</script>
+</body>
+</html>
