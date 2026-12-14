@@ -11,11 +11,11 @@ export interface NowPlayingPayload {
   mode: NowPlayingMode;
 }
 
-export const PEEK_SHOW_MS = 15_000;
+export const PEEK_SHOW_MS = 30_000;
 export const PEEK_CYCLE_MS = 60_000;
 
 /**
- * Peek visibility: show for 15s right after a track change, and for the first 15s of every
+ * Peek visibility: show for 30s right after a track change, and for the first 30s of every
  * 60s cycle. `sinceTrackChangeMs` < 0 means no track change has happened yet.
  */
 export function peekVisibleAt(elapsedMs: number, sinceTrackChangeMs: number): boolean {

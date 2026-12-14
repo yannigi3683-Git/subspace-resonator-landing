@@ -14,6 +14,11 @@ describe('hostPrefs', () => {
     expect(loadHostPrefs()).toEqual({ bufferSec: 3.5, crossfadeSec: 20 });
   });
 
+  it('keeps a saved 0 s (gapless) fade', () => {
+    saveHostPrefs({ bufferSec: 5, crossfadeSec: 0 });
+    expect(loadHostPrefs().crossfadeSec).toBe(0);
+  });
+
   it('clamps out-of-range saved values on load', () => {
     saveHostPrefs({ bufferSec: 99, crossfadeSec: 99 });
     const prefs = loadHostPrefs();

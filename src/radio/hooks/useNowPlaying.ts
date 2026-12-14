@@ -9,7 +9,7 @@ export interface UseNowPlayingResult {
 
 // Listens for the host's now-playing broadcasts and reveals the current track name in the stage
 // banner according to the host's SHOW TO LISTENERS mode: OFF (never), ALWAYS (continuous), or PEEK
-// (15s every 60s + on track change). Defaults to peek until the host's first broadcast arrives;
+// (30s every 60s + on track change). Defaults to peek until the host's first broadcast arrives;
 // the host's 4s heartbeat re-sends the mode so late joiners converge.
 export function useNowPlaying(supabase: SupabaseClient): UseNowPlayingResult {
   const [name, setName] = useState('');

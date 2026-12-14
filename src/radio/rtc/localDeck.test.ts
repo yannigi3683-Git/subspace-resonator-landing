@@ -175,11 +175,96 @@ describe('LocalDeck', () => {
     expect(deck.current?.id).toBe(currentId);
   });
 
+  it('shuffle() mid-set moves only the tracks after the current one', () => {
+    const deck = new LocalDeck(() => 'blob:x');
+    deck.add(makeFiles('a.mp3', 'b.mp3', 'c.mp3', 'd.mp3', 'e.mp3'));
+    deck.advance(); // current = b, a already played
+    for (const r of [0, 0.99, 0.5]) {
+      vi.spyOn(Math, 'random').mockReturnValue(r);
+      deck.shuffle();
+      const names = deck.state.queue.map((t) => t.name);
+      expect(names.slice(0, 2)).toEqual(['a', 'b']);
+      expect(names.slice(2).sort()).toEqual(['c', 'd', 'e']);
+      expect(deck.current?.name).toBe('b');
+    }
+  });
+
+  it('shuffle(false) before the set starts mixes the whole list and starts from the top', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const deck = new LocalDeck(() => 'blob:x');
+    deck.add(makeFiles('a.mp3', 'b.mp3', 'c.mp3'));
+    deck.shuffle(false);
+    expect(deck.state.queue.map((t) => t.name)).not.toEqual(['a', 'b', 'c']);
+    expect(deck.state.currentIndex).toBe(0);
+  });
+
   it('shuffle() is a no-op below two tracks', () => {
     const deck = new LocalDeck(() => 'blob:x');
     deck.add(makeFiles('a.mp3'));
     expect(() => deck.shuffle()).not.toThrow();
     expect(deck.length).toBe(1);
+  });
+
+  describe('cueNext()', () => {
+    const names = (d: LocalDeck) => d.state.queue.map((t) => t.name);
+
+    it('moves a later track to right after the current one', () => {
+      const deck = new LocalDeck(() => 'blob:x');
+      deck.add(makeFiles('a.mp3', 'b.mp3', 'c.mp3', 'd.mp3'));
+      deck.advance(); // current = b
+      const d = deck.state.queue[3];
+      expect(deck.cueNext(d.id)).toBe(true);
+      expect(names(deck)).toEqual(['a', 'b', 'd', 'c']);
+      expect(deck.current?.name).toBe('b');
+      expect(deck.next?.name).toBe('d');
+    });
+
+    it('the latest pick plays first when used twice', () => {
+      const deck = new LocalDeck(() => 'blob:x');
+      deck.add(makeFiles('a.mp3', 'b.mp3', 'c.mp3', 'd.mp3'));
+      const [, , c, d] = deck.state.queue;
+      deck.cueNext(c.id);
+      deck.cueNext(d.id);
+      expect(names(deck)).toEqual(['a', 'd', 'c', 'b']);
+    });
+
+    it('refuses the current track, earlier tracks and the one already next', () => {
+      const deck = new LocalDeck(() => 'blob:x');
+      deck.add(makeFiles('a.mp3', 'b.mp3', 'c.mp3'));
+      deck.advance(); // current = b
+      const [a, b, c] = deck.state.queue;
+      expect(deck.cueNext(a.id)).toBe(false);
+      expect(deck.cueNext(b.id)).toBe(false);
+      expect(deck.cueNext(c.id)).toBe(false);
+      expect(deck.cueNext('nope')).toBe(false);
+      expect(names(deck)).toEqual(['a', 'b', 'c']);
+    });
+  });
+
+  describe('clearPlayed()', () => {
+    it('removes every track above the current one and keeps the current track current', () => {
+      const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      const deck = new LocalDeck((f) => `blob:${f.name}`);
+      deck.add(makeFiles('a.mp3', 'b.mp3', 'c.mp3', 'd.mp3'));
+      deck.advance();
+      deck.advance(); // current = c
+      expect(deck.playedCount).toBe(2);
+      expect(deck.clearPlayed()).toBe(2);
+      expect(deck.state.queue.map((t) => t.name)).toEqual(['c', 'd']);
+      expect(deck.current?.name).toBe('c');
+      expect(deck.next?.name).toBe('d');
+      expect(revoke).toHaveBeenCalledWith('blob:a.mp3');
+      expect(revoke).toHaveBeenCalledWith('blob:b.mp3');
+      expect(deck.playedCount).toBe(0);
+    });
+
+    it('is a no-op on the first track and on an empty deck', () => {
+      const deck = new LocalDeck(() => 'blob:x');
+      expect(deck.clearPlayed()).toBe(0);
+      deck.add(makeFiles('a.mp3', 'b.mp3'));
+      expect(deck.clearPlayed()).toBe(0);
+      expect(deck.length).toBe(2);
+    });
   });
 
   it('state snapshot is immutable (modifying it does not change the deck)', () => {

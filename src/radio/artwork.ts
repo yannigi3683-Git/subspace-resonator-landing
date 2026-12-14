@@ -23,13 +23,40 @@ export function pictureToBlob(pic: Picture): Blob {
   return new Blob([part.buffer], { type: pic.format || 'image/jpeg' });
 }
 
-async function readPicture(file: File): Promise<Picture | null> {
+/** Tag fields shown on the host console. Missing tags stay undefined, never a placeholder. */
+export interface TrackTags {
+  artist?: string;
+  album?: string;
+  year?: number;
+}
+
+interface CommonTags {
+  artist?: string;
+  album?: string;
+  year?: number;
+  picture?: Picture[];
+}
+
+/** Pick the displayed tags out of music-metadata's `common` block (pure, testable). */
+export function pickTags(common: CommonTags): TrackTags {
+  const clean = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  const tags: TrackTags = {};
+  const artist = clean(common.artist);
+  const album = clean(common.album);
+  if (artist) tags.artist = artist;
+  if (album) tags.album = album;
+  if (typeof common.year === 'number' && common.year > 0) tags.year = common.year;
+  return tags;
+}
+
+async function readMeta(file: File): Promise<{ picture: Picture | null; tags: TrackTags }> {
   try {
     const mm = await import('music-metadata');
     const meta = await mm.parseBlob(file);
-    return (meta.common.picture?.[0] as Picture | undefined) ?? null;
+    const common = meta.common as CommonTags;
+    return { picture: common.picture?.[0] ?? null, tags: pickTags(common) };
   } catch {
-    return null;
+    return { picture: null, tags: {} };
   }
 }
 
@@ -76,10 +103,15 @@ export async function downscaleToDataUrl(blob: Blob, maxPx = 256, quality = 0.72
 
 /** Extract embedded cover art from a track file, or null if it has none. */
 export async function extractArtwork(file: File): Promise<TrackArtwork | null> {
-  const pic = await readPicture(file);
-  if (!pic) return null;
-  const blob = pictureToBlob(pic);
+  return (await extractTrackMeta(file)).art;
+}
+
+/** Cover art and tags from ONE parse of the file (the deck parses each track once). */
+export async function extractTrackMeta(file: File): Promise<{ art: TrackArtwork | null; tags: TrackTags }> {
+  const { picture, tags } = await readMeta(file);
+  if (!picture) return { art: null, tags };
+  const blob = pictureToBlob(picture);
   const objectUrl = URL.createObjectURL(blob);
   const thumbDataUrl = await downscaleToDataUrl(blob);
-  return { objectUrl, thumbDataUrl };
+  return { art: { objectUrl, thumbDataUrl }, tags };
 }

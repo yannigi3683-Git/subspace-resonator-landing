@@ -4,7 +4,7 @@
 // and clears streamUrl so listeners fall back to WebRTC. One broadcast at a time.
 import { createClient } from '@supabase/supabase-js';
 import { mkdtempSync } from 'node:fs';
-import { writeFile, readdir } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from './config.mjs';
@@ -16,12 +16,12 @@ import { serveLocal } from './sink/local.mjs';
 import { startR2Sink } from './sink/r2.mjs';
 import { sweepOldObjects, HLS_RETENTION_DAYS } from './sink/r2sweep.mjs';
 import { makeLog } from './log.mjs';
+import { waitUntilPlayable, hasExited } from './playable.mjs';
 
 const RTP_PORT = 5004; // single broadcast, fixed local port
 // Also appends to restreamer/logs/YYYY-MM-DD.log, because the console window dies with the
 // process and the host is usually not looking at it. See log.mjs.
 const log = makeLog();
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const cfg = loadConfig();
 if (!cfg.supabaseUrl || !cfg.supabaseSecretKey || !cfg.brokerUrl || !cfg.supabasePublishableKey) {
@@ -35,20 +35,6 @@ async function anonToken() {
   const { data, error } = await c.auth.signInAnonymously();
   if (error) throw new Error(`anon sign-in: ${error.message}`);
   return data.session.access_token;
-}
-
-// streamUrl goes out only once listeners can actually load it: for R2, the first playlist upload
-// that lists a segment from this run (see sink/r2.mjs); for the local dev sink, a playlist on disk.
-// The budget is the old 20s for a first segment plus one segment and an upload.
-async function waitUntilPlayable(sink, dir, timeoutMs = 20000 + cfg.segmentSeconds * 1000 + 2000) {
-  const start = Date.now();
-  let ready = false;
-  sink.live?.then(() => { ready = true; });
-  while (Date.now() - start < timeoutMs) {
-    if (sink.live ? ready : (await readdir(dir).catch(() => [])).includes('stream.m3u8')) return true;
-    await sleep(250);
-  }
-  throw new Error('no playable HLS playlist within timeout');
 }
 
 let running = null; // { cfSessionId, stop() }
@@ -92,29 +78,37 @@ async function startFor(cfSessionId) {
   // Both steps run under one guard. If the stream never comes up, or the streamUrl write fails,
   // tear down THIS attempt's resources before bubbling the error - otherwise ffmpeg keeps holding
   // the RTP port and the sink keeps uploading, unreachable because `running` is still unset.
+  // The thrown error lands in watchStation's catch with `running` unset, so the next 3s poll retries.
   await bringUp(cleanupResources, async () => {
-    await waitUntilPlayable(sink, outDir);
+    await waitUntilPlayable({
+      sink, dir: outDir, ff, rtpCount: pull.rtpCount,
+      timeoutMs: 20000 + cfg.segmentSeconds * 1000 + 2000,
+    });
     await setStreamUrl(supabase, sink.publicUrl, cfSessionId);
   });
   log('streamUrl published:', sink.publicUrl, '(rtp packets so far', pull.rtpCount() + ')');
 
-  running = {
+  const self = {
     cfSessionId,
     async stop() {
       await setStreamUrl(supabase, null, cfSessionId).catch((e) => log('clear streamUrl', e.message));
       cleanupResources();
     },
   };
+  running = self;
 
-  ff.on('exit', (code) => {
-    // ffmpeg died mid-show: drop streamUrl (listeners fall back to WebRTC) so the next poll restarts.
-    if (running?.cfSessionId === cfSessionId) {
-      log('ffmpeg exited', code, '- will restart on next poll');
-      setStreamUrl(supabase, null, cfSessionId).catch(() => {});
-      cleanupResources();
-      running = null;
-    }
-  });
+  // ffmpeg died mid-show: drop streamUrl (listeners fall back to WebRTC) so the next poll restarts.
+  // Checked once here as well as on the event, because an exit during the streamUrl write has
+  // already fired its 'exit' by now, and on 2026-11-30 a missed exit left the restreamer dead.
+  const onExit = () => {
+    if (running !== self) return;
+    log('ffmpeg exited', ff.exitCode ?? ff.signalCode, '- will restart on next poll');
+    setStreamUrl(supabase, null, cfSessionId).catch(() => {});
+    cleanupResources();
+    running = null;
+  };
+  ff.on('exit', onExit);
+  if (hasExited(ff)) onExit();
 }
 
 async function teardown() {

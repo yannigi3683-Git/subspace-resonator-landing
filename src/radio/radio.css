@@ -130,6 +130,10 @@
   96%, 100% { transform: translateX(0); }
 }
 .radio-np-marquee { animation: radio-np-marquee var(--np-marquee-dur, 8s) linear infinite; will-change: transform; }
+.radio-np-edge-fade {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
+}
 
 @keyframes radio-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.85); } }
 .radio-pulse { animation: radio-pulse 1.4s ease-in-out infinite; }

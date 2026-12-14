@@ -2,16 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { peekVisibleAt, nowPlayingVisible, resolveVisible } from './nowPlaying';
 
 describe('peekVisibleAt', () => {
-  it('shows for the first 15s after a track change', () => {
+  it('shows for the first 30s after a track change', () => {
     expect(peekVisibleAt(40_000, 0)).toBe(true);
-    expect(peekVisibleAt(40_000, 14_999)).toBe(true);
-    expect(peekVisibleAt(40_000, 15_001)).toBe(false); // change window passed, mid-cycle
+    expect(peekVisibleAt(40_000, 29_999)).toBe(true);
+    expect(peekVisibleAt(40_000, 30_001)).toBe(false); // change window passed, mid-cycle
   });
 
-  it('shows for the first 15s of each 60s cycle, hidden otherwise', () => {
+  it('shows for the first 30s of each 60s cycle, hidden otherwise', () => {
     expect(peekVisibleAt(0, -1)).toBe(true);
-    expect(peekVisibleAt(14_000, -1)).toBe(true);
-    expect(peekVisibleAt(20_000, -1)).toBe(false);
+    expect(peekVisibleAt(29_000, -1)).toBe(true);
+    expect(peekVisibleAt(31_000, -1)).toBe(false);
     expect(peekVisibleAt(61_000, -1)).toBe(true); // next cycle
   });
 });
@@ -28,7 +28,7 @@ describe('nowPlayingVisible', () => {
 
   it('peek defers to the timing window', () => {
     expect(nowPlayingVisible('peek', 5_000, -1)).toBe(true);
-    expect(nowPlayingVisible('peek', 30_000, -1)).toBe(false);
+    expect(nowPlayingVisible('peek', 45_000, -1)).toBe(false);
   });
 });
 
@@ -48,6 +48,6 @@ describe('resolveVisible', () => {
 
   it('peek follows the timing window for a present track name', () => {
     expect(resolveVisible('Track A', 'peek', 5_000, -1)).toBe(true);
-    expect(resolveVisible('Track A', 'peek', 30_000, -1)).toBe(false);
+    expect(resolveVisible('Track A', 'peek', 45_000, -1)).toBe(false);
   });
 });

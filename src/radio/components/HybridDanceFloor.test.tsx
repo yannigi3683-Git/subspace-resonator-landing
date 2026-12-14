@@ -90,4 +90,19 @@ describe('HybridDanceFloor', () => {
     render(<HybridDanceFloor presenceList={list} station={liveStation} uid="u1" />);
     expect(screen.getByTestId('aboard')).toHaveTextContent('ABOARD 03');
   });
+
+  it('has the 14 rising motes back on the floor', () => {
+    const { container } = render(<HybridDanceFloor presenceList={[entry(1)]} station={liveStation} uid="u1" />);
+    expect(container.querySelectorAll('.radio-mote')).toHaveLength(14);
+  });
+
+  it('keeps the motes behind the visualizer, so they never cross the artwork', () => {
+    const { container } = render(<HybridDanceFloor presenceList={[entry(1)]} station={liveStation} uid="u1" />);
+    expect(container.querySelector('.radio-mote')!.parentElement!.className).toContain('z-[1]');
+  });
+
+  it('paints the Acid Melt layer behind the stage', () => {
+    render(<HybridDanceFloor presenceList={[entry(1)]} station={liveStation} uid="u1" />);
+    expect(screen.getByTestId('acid-melt')).toBeInTheDocument();
+  });
 });
