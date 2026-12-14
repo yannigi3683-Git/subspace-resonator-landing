@@ -171,7 +171,7 @@ export default function AdminConsole({ supabase, authToken }: Props) {
 
       {/* SCHEDULE RUNNER on every tab, in its own boundary: a crash here must never touch the
           broadcast panel below. */}
-      <div className={`shrink-0 ${onBroadcastTab ? '' : 'w-full max-w-2xl mx-auto'}`}>
+      <div className={`shrink-0 ${onBroadcastTab ? '' : 'w-full max-w-2xl lg:max-w-4xl mx-auto'}`}>
         <ScheduleBoundary label="SCHEDULE RUNNER">
           <ScheduleRunnerBar runner={runner} getNow={getNow} zone={deviceZone} onPhone={showFiles.onPhone} onRepeat={setRepeat} />
         </ScheduleBoundary>

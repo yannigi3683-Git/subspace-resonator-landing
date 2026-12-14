@@ -83,7 +83,7 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
           {armed && lastCheckAt !== null && (phase === 'preflight' || phase === 'armed') && (
             <span className="font-mono text-[10px] text-[#C2BDB1] shrink-0">Checks OK {ago(now - lastCheckAt)}</span>
           )}
-          <span className="font-mono text-[11px] text-[#C2BDB1] lg:truncate min-w-0 lg:[flex-shrink:20]">
+          <span className="font-mono text-[11px] text-[#C2BDB1] lg:truncate min-w-0 lg:[flex-shrink:1000]">
             {armed ? (onAir ? '' : 'Scheduled shows start and end by themselves.') : 'Scheduled shows will NOT start by themselves.'}
           </span>
         </div>
