@@ -46,9 +46,10 @@ vi.mock('../hooks/useSchedule', () => ({
 vi.mock('../hooks/useServerClock', () => ({ useServerClock: () => () => new Date(scheduleState.now) }));
 
 // A stand-in panel that can be told to crash on render, to prove the crash stays inside its tab.
-const panelState = { crash: false };
+const panelState: { crash: boolean; props: Record<string, unknown> | null } = { crash: false, props: null };
 vi.mock('./SchedulePanel', () => ({
-  default: () => {
+  default: (props: Record<string, unknown>) => {
+    panelState.props = props;
     if (panelState.crash) throw new Error('schedule panel exploded');
     return <div data-testid="schedule-panel" />;
   },
@@ -99,6 +100,33 @@ afterEach(() => {
 });
 
 describe('AdminConsole', () => {
+  it('shows the SCHEDULE RUNNER bar on every tab, OFF until armed', () => {
+    render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
+    expect(screen.getByRole('region', { name: 'SCHEDULE RUNNER' })).toHaveTextContent('SCHEDULE RUNNER OFF');
+    fireEvent.click(screen.getByText('SCHEDULE'));
+    expect(screen.getByRole('region', { name: 'SCHEDULE RUNNER' })).toBeInTheDocument();
+  });
+
+  it('hands the schedule tab this device\'s show file storage; a mouse PC gets no phone warning', () => {
+    render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
+    fireEvent.click(screen.getByText('SCHEDULE'));
+    const files = panelState.props?.files as { lib: unknown; durable: boolean; onPhone: boolean };
+    expect(files.lib).toBeTruthy();
+    expect(files.onPhone).toBe(false);
+  });
+
+  it('on a touch-first device (phone, tablet) the schedule tab is told, so it can warn to keep Chrome in front', () => {
+    const before = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)' })) as unknown as typeof window.matchMedia;
+    try {
+      render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
+      fireEvent.click(screen.getByText('SCHEDULE'));
+      expect((panelState.props?.files as { onPhone: boolean }).onPhone).toBe(true);
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
   it('keeps the broadcast panel mounted when switching to another tab', () => {
     render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
     expect(screen.getByTestId('go-live-panel')).toBeInTheDocument();

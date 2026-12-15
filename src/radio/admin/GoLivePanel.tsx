@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useRef, useEffect, useCallback, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { SkipBack, SkipForward, Play, Pause, Rewind, FastForward, Disc3, GripVertical, Upload, Square, Volume2, Minus, Plus, ChevronUp, ChevronDown } from 'lucide-react';
@@ -7,10 +7,11 @@ import { HostMixer, type MixerAnalysis } from '../rtc/hostMixer';
 import { LocalDeck, type DeckTrack } from '../rtc/localDeck';
 import { probeDuration } from '../rtc/trackDuration';
 import { Publisher } from '../rtc/publisher';
-import { transition, initialState, shouldResumeOnOnline, type FsmState, type ConnectionEvent } from '../rtc/connectionFsm';
+import { transition, initialState, shouldResumeOnOnline, type FsmState, type ConnectionEvent, type ConnectionStatus } from '../rtc/connectionFsm';
 import { shouldStartCrossfade, gaplessStartDelayMs, GAPLESS_SETTLE_MS } from '../rtc/crossfade';
 import { QUALITY_PRESETS, QUALITY_LABELS, isBitrateAdapting, type QualityKey } from '../rtc/audioQuality';
 import { formatClock, formatSetClock } from '../format';
+import type { NeonMode } from '../scheduleRules';
 import { loadHostPrefs, saveHostPrefs } from '../hostPrefs';
 import { extractTrackMeta, type TrackTags } from '../artwork';
 import { computeSetTimes, formatClockTime } from '../setTimes';
@@ -74,9 +75,28 @@ interface Props {
   onStatusChange?: (status: BroadcastStatus) => void;
   // The show the schedule says is on now or soon, used to pre-fill BROADCAST TITLE off air.
   suggestedTitle?: { title: string; when: string } | null;
+  // SCHEDULE RUNNER (Release 2): the runner drives the panel through this handle only, and hears
+  // once when its show's queue has played out.
+  ref?: Ref<GoLiveHandle>;
+  onQueueFinished?: () => void;
   // Elements in the console header that the deep-buffer status and DOWNLOAD CHAT LOG render
   // into. Absent (tests, standalone use) they render at the top of the panel instead.
   headerSlots?: { status: HTMLElement | null; actions: HTMLElement | null } | null;
+}
+
+// Every method calls the panel's existing GO LIVE, deck or END path; none of them has its own
+// transport logic (spec cycle A4.1).
+export interface GoLiveHandle {
+  // expect: 'off' (default) for a new show, or the runner's own broadcast id to resume one a
+  // failed attempt left live (spec 4.4).
+  goLiveAuto(opts: { title: string; neonMode: NeonMode; expect?: string }): Promise<void>;
+  status(): { connection: ConnectionStatus; playing: boolean; broadcast: BroadcastStatus; error: string };
+  loadAndPlay(tracks: Array<{ file: File; name: string }>, opts?: { repeat?: boolean }): void;
+  setRepeat(on: boolean): void;
+  setExpect(broadcastId: string | null): void;
+  reconnect(): boolean;
+  endAuto(broadcastId: string): Promise<{ ok: boolean; busy: boolean }>;
+  refreshToken(): Promise<void>;
 }
 
 const BTN = 'inline-flex items-center justify-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 bg-[#38393E] border border-[#9A9DA5] text-[#F5F1E8] font-mono text-[11px] tracking-[0.1em] rounded-[5px] whitespace-nowrap hover:enabled:border-[#EDE5CF] disabled:opacity-40 disabled:cursor-not-allowed';
@@ -113,7 +133,7 @@ interface AudioDevice {
   label: string;
 }
 
-export default function GoLivePanel({ supabase, authToken, listenerCount = 0, onStatusChange, suggestedTitle, headerSlots }: Props) {
+export default function GoLivePanel({ supabase, authToken, listenerCount = 0, onStatusChange, suggestedTitle, headerSlots, ref, onQueueFinished }: Props) {
   const [status, setStatus] = useState<BroadcastStatus>('idle');
   const [confirmEnd, setConfirmEnd] = useState(false);
   useEffect(() => { if (status !== 'live') setConfirmEnd(false); }, [status]);
@@ -230,6 +250,17 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // Cached for the pagehide beacon: the unload handler must build the request synchronously,
   // so the auth token is captured at GO LIVE time rather than awaited during unload.
   const tokenRef = useRef('');
+  // SCHEDULE RUNNER state. expectRef is the "only if" sent with publish-offer: 'off' for the
+  // runner's own GO LIVE, then the runner's broadcast id for its reconnects, null for everything
+  // manual. runnerDeckRef: the runner loaded the deck, so a bad file is skipped, not reported.
+  const expectRef = useRef<string | null>(null);
+  const runnerDeckRef = useRef(false);
+  const queueFinishedRef = useRef(false);
+  const onQueueFinishedRef = useRef(onQueueFinished);
+  onQueueFinishedRef.current = onQueueFinished;
+  const runnerNamesRef = useRef(new WeakMap<File, string>());
+  const savedNpModeRef = useRef<NowPlayingMode | null>(null);
+  const nameOf = (t: DeckTrack) => runnerNamesRef.current.get(t.file) ?? t.name;
   const statusRef = useRef<BroadcastStatus>('idle');
   statusRef.current = status;
   // Screen wake lock held while live, so phone Chrome doesn't auto-lock the screen and
@@ -468,7 +499,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     const stream = streamRef.current;
     const publisher = publisherRef.current;
     if (!stream || !publisher) return;
-    await publisher.connect(stream, titleRef.current);
+    await publisher.connect(stream, titleRef.current, expectRef.current ?? undefined);
   }
 
   // The retry budget is 6 attempts over ~31s of backoff, and while the network is down every one
@@ -599,7 +630,12 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     if (silenced) setFilePlaying(false);
   }
 
-  async function handleGoLive() {
+  function handleGoLive() {
+    runnerDeckRef.current = false;
+    return startBroadcast({ title: title || 'Subspace Radio Live', useDevice: true, playDeck: true, expect: null });
+  }
+
+  async function startBroadcast(opts: { title: string; useDevice: boolean; playDeck: boolean; expect: string | null }) {
     // GO LIVE must be idempotent. The `lost` state does not tear down (connectionFsm emits only
     // CANCEL_RETRY), so pressing GO LIVE from the error banner used to build a second mixer while
     // the first one's elements were still playing — and HostMixer's source-id counter restarts at
@@ -608,7 +644,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     teardownMixer();
     setStatus('starting');
     setErrorMsg('');
-    titleRef.current = title || 'Subspace Radio Live';
+    titleRef.current = opts.title;
+    expectRef.current = opts.expect;
     authToken().then((t) => { tokenRef.current = t; }).catch(() => {});
 
     // AudioContext must be created in the gesture handler for iOS compatibility
@@ -624,6 +661,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
           teardownMixer();
         },
         onSessionReady: () => {
+          // "Only if off air" was for going live; a reconnect of this same show must not ask it.
+          if (expectRef.current === 'off') expectRef.current = null;
           // The server set the station live during publish-offer (using the admin's
           // own token), so there is nothing to write here — just reflect the state.
           setStatus('live');
@@ -670,7 +709,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       // Add selected line-in / virtual device (Traktor / Rekordbox virtual cable).
       // Track whether a device is actually in the mix so DISCONNECT INPUT reflects reality
       // (a file-only broadcast has no input device to disconnect).
-      if (selectedDeviceId && audioReady) {
+      if (opts.useDevice && selectedDeviceId && audioReady) {
         const id = await mixer.addAudioDevice(selectedDeviceId, 'device');
         deviceSourceIdRef.current = id;
         mixer.setGain(id, deviceGain);
@@ -682,7 +721,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       // Add the local file deck source if there are files queued. If there are none, the element
       // is built later by ensureFileElement() the first time a track is played, so files added
       // mid-broadcast still reach the mixer instead of the OS default output.
-      if (!deckRef.current.isEmpty) {
+      if (opts.playDeck && !deckRef.current.isEmpty) {
         ensureFileElement(mixer);
         loadAndPlayCurrent(true);
       }
@@ -720,7 +759,11 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     setChatLogMsg(`SAVED ${rows.length} MESSAGE${rows.length === 1 ? '' : 'S'}`);
   }
 
-  async function handleEnd() {
+  function handleEnd() {
+    void endBroadcast();
+  }
+
+  async function endBroadcast(expect?: string): Promise<{ ok: boolean; busy: boolean }> {
     setStatus('ending');
     if (retryTimerRef.current !== null) {
       clearTimeout(retryTimerRef.current);
@@ -731,13 +774,15 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     // then tear down locally. Track whether the server write succeeded so we can warn the
     // host if the station stayed marked live in the DB (e.g. expired AAL2 session → 403).
     let endOk = false;
+    let busy = false;
     try {
       const res = await fetch('/api/rtc-session', {
         method: 'POST',
         headers: { Authorization: `Bearer ${await authToken()}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phase: 'end-broadcast' }),
+        body: JSON.stringify(expect ? { phase: 'end-broadcast', expect } : { phase: 'end-broadcast' }),
       });
       endOk = res.ok;
+      busy = res.status === 409;
       if (res.ok) {
         // Server returns this broadcast's chat as text (nicknames + messages only). Auto-save
         // it to the host's device so the owner keeps a private copy without any manual step.
@@ -757,7 +802,15 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     closeControlChannel();
     setStatus('idle');
     titleEditedRef.current = false;
-    if (!endOk) {
+    expectRef.current = null;
+    runnerDeckRef.current = false;
+    if (savedNpModeRef.current) {
+      setNpMode(savedNpModeRef.current);
+      npModeRef.current = savedNpModeRef.current;
+      savedNpModeRef.current = null;
+    }
+    // busy: the station was no longer this broadcast (someone else's show, or already ended).
+    if (!endOk && !busy) {
       setErrorMsg('Broadcast ended locally, but the station may still show as live. If the warning appears next visit, use "END PREVIOUS BROADCAST" to clear it.');
     }
     setCurrentTrackName('');
@@ -770,6 +823,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     setPosition({ cur: 0, dur: 0 });
     setDeviceConnected(false);
     dispatchFsm({ type: 'RESET' });
+    return { ok: endOk, busy };
   }
 
   // ── File deck transport ──────────────────────────────────────────────
@@ -791,6 +845,66 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   function publishBuffer(ms: number) {
     npChannelRef.current?.send({ type: 'broadcast', event: 'buffer', payload: { bufferMs: ms } });
   }
+
+  // SCHEDULE RUNNER's handle. No dependency list on purpose: every render hands the runner methods
+  // that close over the current state and refs, exactly like the panel's own buttons do.
+  useImperativeHandle(ref, () => ({
+    async goLiveAuto({ title: showTitle, neonMode, expect = 'off' }) {
+      runnerDeckRef.current = false;
+      if (!savedNpModeRef.current) savedNpModeRef.current = npModeRef.current;
+      handleNpMode(neonMode === 'title' ? 'off' : 'always');
+      setTitle(showTitle);
+      // No input device: a Windows sound or an open mic must never go out on an unattended show.
+      // No deck playback: the files load at the start time (spec cycle A6, S1 and S4).
+      await startBroadcast({ title: showTitle, useDevice: false, playDeck: false, expect });
+    },
+    status() {
+      return { connection: fsmRef.current.status, playing: filePlaying, broadcast: status, error: errorMsg };
+    },
+    loadAndPlay(tracks, opts) {
+      abortCrossfade();
+      const deck = deckRef.current;
+      deck.clear();
+      deck.add(tracks.map((t) => t.file));
+      for (const t of tracks) runnerNamesRef.current.set(t.file, t.name);
+      // REPEAT is the show's own setting (owner, 2026-11-28), never whatever the deck was left on.
+      const repeat = !!opts?.repeat;
+      deck.setRepeat(repeat);
+      setRepeatAll(repeat);
+      setQueue([...deck.state.queue]);
+      runnerDeckRef.current = true;
+      queueFinishedRef.current = false;
+      // The name goes out with this first now-playing message, not 4 s later on the heartbeat.
+      filePlayingRef.current = true;
+      loadAndPlayCurrent(true);
+    },
+    setRepeat(on) {
+      deckRef.current.setRepeat(on);
+      setRepeatAll(on);
+    },
+    setExpect(broadcastId) {
+      expectRef.current = broadcastId;
+    },
+    // The same resume the browser's `online` event performs; never a fresh GO LIVE, which would
+    // rebuild the mixer and restart the track (spec cycle A6, S2).
+    reconnect() {
+      if (!shouldResumeOnOnline(fsmRef.current.status, !!streamRef.current && !!publisherRef.current)) return false;
+      setErrorMsg('');
+      setStatus('starting');
+      dispatchFsm({ type: 'CONNECT' });
+      return true;
+    },
+    endAuto(broadcastId) {
+      return endBroadcast(broadcastId);
+    },
+    async refreshToken() {
+      try {
+        tokenRef.current = await authToken();
+      } catch {
+        // Keep the old token; the next heartbeat tries again.
+      }
+    },
+  }));
 
   function handleNpMode(mode: NowPlayingMode) {
     setNpMode(mode);
@@ -865,9 +979,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     if (!cur) return;
     // The UI state is written before the element check so clicking a row off air still marks it
     // current, with no element in existence yet.
-    setCurrentTrackName(cur.name);
+    setCurrentTrackName(nameOf(cur));
     setCurrentTrackId(cur.id);
-    currentNameRef.current = cur.name;
+    currentNameRef.current = nameOf(cur);
     currentIdRef.current = cur.id;
     gaplessGaveUpRef.current = false;
     void refreshArtwork(cur.file, cur.id); // sets art-less now-playing first, then art
@@ -885,6 +999,11 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
   // play() rejection is swallowed (an AbortError is normal when .src is replaced mid-load).
   function handleDeckError(el: HTMLAudioElement) {
     if (el !== audioElRef.current) return;
+    // Nobody is at the console during a SCHEDULE RUNNER show: skip the file instead of stopping.
+    if (runnerDeckRef.current) {
+      handleDeckNext();
+      return;
+    }
     setFilePlaying(false);
     setErrorMsg(`Could not play ${currentNameRef.current || 'the selected file'}. Skip it or pick another track.`);
   }
@@ -910,6 +1029,10 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
       // End of the queue: stop the file deck (live inputs keep going).
       audioElRef.current?.pause();
       setFilePlaying(false);
+      if (runnerDeckRef.current && !queueFinishedRef.current) {
+        queueFinishedRef.current = true;
+        onQueueFinishedRef.current?.();
+      }
     }
   }
 
@@ -1047,9 +1170,9 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
 
     const cur = deck.current;
     if (cur) {
-      setCurrentTrackName(cur.name);
+      setCurrentTrackName(nameOf(cur));
       setCurrentTrackId(cur.id);
-      currentNameRef.current = cur.name;
+      currentNameRef.current = nameOf(cur);
       currentIdRef.current = cur.id;
       void refreshArtwork(cur.file, cur.id);
     }
@@ -1585,7 +1708,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       </span>
                       {nextTrack && (
                         <span className="ml-auto grow basis-0 min-w-[6rem] font-mono text-[12px] text-[#C2BDB1] truncate">
-                          NEXT <span className="text-[#F5F1E8]">{nextTrack.name}</span>
+                          NEXT <span className="text-[#F5F1E8]">{nameOf(nextTrack)}</span>
                         </span>
                       )}
                     </div>
@@ -1717,7 +1840,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   onClick={() => handleJumpTo(t.id)}
                                   data-track-row={t.id}
                                   aria-current={isCurrent ? 'true' : undefined}
-                                  aria-label={`Play ${t.name}`}
+                                  aria-label={`Play ${nameOf(t)}`}
                                   title="Play this track now"
                                   className="group/play w-7 h-[30px] shrink-0 flex items-center justify-center rounded font-mono text-[10px] text-[#C2BDB1] tabular-nums bg-transparent hover:bg-[#EDE5CF] hover:text-[#17140E] [@media(pointer:coarse)]:hidden"
                                 >
@@ -1745,14 +1868,14 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                     isCurrent ? 'text-[#F5F1E8] font-semibold' : played ? 'text-[#C2BDB1]' : 'text-[#DCD7CC]',
                                   ].join(' ')}
                                 >
-                                  <span className={`truncate max-md:whitespace-normal max-md:break-words max-md:leading-tight max-md:pt-1 ${selected ? '' : 'max-md:line-clamp-2'}`} title={t.name}>{t.name}</span>
+                                  <span className={`truncate max-md:whitespace-normal max-md:break-words max-md:leading-tight max-md:pt-1 ${selected ? '' : 'max-md:line-clamp-2'}`} title={nameOf(t)}>{t.name}</span>
                                   <span data-testid="row-meta" aria-hidden="true" className="md:hidden pb-1 font-mono text-[11px] text-[#C2BDB1] tabular-nums">{`${airs} · ${len}`}</span>
                                 </button>
                                 {canCue && (
                                   <button
                                     type="button"
                                     onClick={() => handleCueNext(t.id)}
-                                    aria-label={`Play ${t.name} next`}
+                                    aria-label={`Play ${nameOf(t)} next`}
                                     title="Play next (the latest NEXT pick plays first)"
                                     className={`absolute right-[160px] max-md:right-[34px] top-1/2 -translate-y-1/2 h-[22px] px-[7px] bg-[#38393E] border border-[#9A9DA5] text-[#EDE5CF] font-mono text-[10px] tracking-[0.08em] rounded whitespace-nowrap shadow-[0_0_0_4px_#24211E] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!bg-[#EDE5CF] hover:!text-[#17140E] transition-opacity [@media(pointer:coarse)]:hidden`}
                                   >
@@ -1774,7 +1897,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   onClick={() => handleRemoveTrack(t.id)}
                                   disabled={fading}
                                   title="Remove"
-                                  aria-label={`Remove ${t.name}`}
+                                  aria-label={`Remove ${nameOf(t)}`}
                                   className="shrink-0 w-[26px] h-[26px] [@media(pointer:coarse)]:hidden p-0 bg-transparent border-0 text-[#C2BDB1] font-mono text-[13px] leading-none hover:enabled:text-[#FF8A84] disabled:opacity-30 disabled:cursor-not-allowed"
                                 >
                                   &#10005;
@@ -1785,13 +1908,13 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                                   <div data-testid="row-actions" className="basis-full [@media(pointer:fine)]:hidden flex flex-col gap-2 pl-1 pb-2">
                                     <div className="flex flex-wrap gap-2">
                                       {!onAir && (
-                                        <button type="button" onClick={() => { setSelectedId(null); handleJumpTo(t.id); }} aria-label={`Play ${t.name} now`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NOW</button>
+                                        <button type="button" onClick={() => { setSelectedId(null); handleJumpTo(t.id); }} aria-label={`Play ${nameOf(t)} now`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NOW</button>
                                       )}
                                       {canCue && (
-                                        <button type="button" onClick={() => handleCueNext(t.id)} aria-label={`Cue ${t.name} to play next`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NEXT</button>
+                                        <button type="button" onClick={() => handleCueNext(t.id)} aria-label={`Cue ${nameOf(t)} to play next`} className={`${ACTBTN} text-[#F5F1E8]`}>PLAY NEXT</button>
                                       )}
                                       {!onAir && (
-                                        <button type="button" onClick={() => handleRemoveTrack(t.id)} disabled={fading} aria-label={`Remove ${t.name} from the set`} className={`${ACTBTN} ml-auto text-[#FF8A84] disabled:opacity-30`}>REMOVE</button>
+                                        <button type="button" onClick={() => handleRemoveTrack(t.id)} disabled={fading} aria-label={`Remove ${nameOf(t)} from the set`} className={`${ACTBTN} ml-auto text-[#FF8A84] disabled:opacity-30`}>REMOVE</button>
                                       )}
                                     </div>
                                     {(metaTags.artist || metaTags.album || metaTags.year) && (
@@ -1826,7 +1949,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                               style={{ background: 'radial-gradient(circle,#3A1A5C,#140B26 55%,#05040A)', boxShadow: '0 6px 18px rgba(0,0,0,.45)' }}
                             >
                               {metaArt ? (
-                                <img src={metaArt} alt={`Cover art for ${metaTrack.name}`} className="w-full h-full object-cover" />
+                                <img src={metaArt} alt={`Cover art for ${nameOf(metaTrack)}`} className="w-full h-full object-cover" />
                               ) : (
                                 <Disc3
                                   className={`w-1/3 h-1/3 text-[#F4E2B8] ${metaIsCurrent && filePlaying ? 'animate-spin' : ''}`}
@@ -1838,7 +1961,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                             </div>
                             <dl data-testid="now-tags" className="shrink-0 min-w-0 m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 items-baseline">
                               <dt className={META_DT}>TITLE</dt>
-                              <dd className="m-0 font-sans text-[13px] font-semibold text-[#F5F1E8] truncate" title={metaTrack.name}>{metaTrack.name}</dd>
+                              <dd className="m-0 font-sans text-[13px] font-semibold text-[#F5F1E8] truncate" title={nameOf(metaTrack)}>{nameOf(metaTrack)}</dd>
                               {metaTags.artist && (<><dt className={META_DT}>ARTIST</dt><dd className={META_DD}>{metaTags.artist}</dd></>)}
                               {metaTags.album && (<><dt className={META_DT}>ALBUM</dt><dd className={META_DD}>{metaTags.album}</dd></>)}
                               {metaTags.year && (<><dt className={META_DT}>YEAR</dt><dd className={META_DD}>{metaTags.year}</dd></>)}

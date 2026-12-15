@@ -40,6 +40,36 @@ const makeCallbacks = () => ({
   onFatal: vi.fn(),
 });
 
+// SCHEDULE RUNNER (Release 2): the only change to this file is one optional request field and a
+// 409 branch that only a request carrying that field can ever receive.
+describe('Publisher expect condition (SCHEDULE RUNNER)', () => {
+  const okFetch = () => vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ cfSessionId: 'cf', sdpAnswer: 'v=0' }) });
+  const sentBody = (f: ReturnType<typeof vi.fn>) => JSON.parse(f.mock.calls[0][1].body);
+
+  it('sends exactly the old body when no condition is given (manual GO LIVE and reconnects)', async () => {
+    const f = okFetch();
+    vi.stubGlobal('fetch', f);
+    await new Publisher(makeCallbacks(), '/api/rtc-session', async () => 'tok').connect(makeStream(), 'Show');
+    expect(Object.keys(sentBody(f)).sort()).toEqual(['phase', 'sdpOffer', 'title']);
+  });
+
+  it('adds expect to the body when given', async () => {
+    const f = okFetch();
+    vi.stubGlobal('fetch', f);
+    await new Publisher(makeCallbacks(), '/api/rtc-session', async () => 'tok').connect(makeStream(), 'Show', 'off');
+    expect(sentBody(f).expect).toBe('off');
+  });
+
+  it('treats 409 station_busy as final: closes its connection and reports, no retry', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 409 }));
+    const cb = makeCallbacks();
+    await new Publisher(cb, '/api/rtc-session', async () => 'tok').connect(makeStream(), 'Show', 'off');
+    expect(cb.onFatal).toHaveBeenCalledWith(expect.stringMatching(/already live/i));
+    expect(cb.onDispatch).not.toHaveBeenCalledWith({ type: 'ERROR' });
+    expect(mockPc.close).toHaveBeenCalled();
+  });
+});
+
 describe('Publisher HTTP error handling', () => {
   it('calls onFatal with a 2FA message when 403 reason is not_aal2', async () => {
     vi.stubGlobal(

@@ -14,6 +14,7 @@ import { Chat } from './Chat';
 import { ChatInput } from './ChatInput';
 import { PresenceList } from './PresenceList';
 import { HostLoginSheet } from './HostLoginSheet';
+import { RunnerStatusLine } from './RunnerStatusLine';
 
 const SLOW_MODE_CHOICES = [0, 3, 10, 30];
 
@@ -86,7 +87,10 @@ export function LiveRoom({ supabase, identity, uid, station, onIdentityChange, o
   if (isBanned || isKicked) return null;
 
   return (
-    <div className="flex flex-col md:flex-row h-[100dvh] bg-[#0a0010]">
+    <div className="flex flex-col h-[100dvh] bg-[#0a0010]">
+    {/* Host only (2FA): renders nothing for listeners, who keep the full height. */}
+    <RunnerStatusLine supabase={supabase} />
+    <div className="flex flex-col md:flex-row flex-1 min-h-0">
       {/* Stage panel */}
       <div className={`${mobileTab === 'stage' ? 'flex' : 'hidden'} md:flex flex-1 min-h-0 relative flex-col`}>
         <div className="flex-1 relative min-h-0">
@@ -340,6 +344,7 @@ export function LiveRoom({ supabase, identity, uid, station, onIdentityChange, o
       </div>
 
       {hostLoginOpen && <HostLoginSheet supabase={supabase} onClose={() => setHostLoginOpen(false)} />}
+    </div>
     </div>
   );
 }

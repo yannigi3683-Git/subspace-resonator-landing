@@ -43,7 +43,9 @@ export class Publisher {
     }
   }
 
-  async connect(stream: MediaStream, title?: string): Promise<void> {
+  // `expect` is SCHEDULE RUNNER's "only if" (api/rtc-session.ts parseExpect). Manual GO LIVE and
+  // every manual reconnect leave it out, which keeps the request body exactly as it always was.
+  async connect(stream: MediaStream, title?: string, expect?: string): Promise<void> {
     // The reconnect FSM calls connect() again on a dropped broadcast. Without this the old PC
     // stayed open with its onconnectionstatechange handler still attached (reading the NEW pc),
     // and each reconnect leaked another 3s stats interval — the leaked loops then split the
@@ -93,7 +95,7 @@ export class Publisher {
           Authorization: `Bearer ${await this.getAuthToken()}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ phase: 'publish-offer', sdpOffer: offer.sdp, title }),
+        body: JSON.stringify(expect ? { phase: 'publish-offer', sdpOffer: offer.sdp, title, expect } : { phase: 'publish-offer', sdpOffer: offer.sdp, title }),
       });
     } catch {
       this.callbacks.onDispatch({ type: 'ERROR' });
@@ -108,6 +110,13 @@ export class Publisher {
             ? 'Two-factor not verified for this session. Log out and sign in again, entering your authenticator code.'
             : 'Admin role missing. Add your user to user_roles in Supabase.',
         );
+        return;
+      }
+      // Only a request with `expect` can get 409: the station is not in the state SCHEDULE RUNNER
+      // required (already live, or no longer its broadcast). Retrying cannot change that.
+      if (res.status === 409) {
+        this.disconnect();
+        this.callbacks.onFatal?.('The station is already live from another console.');
         return;
       }
       if (res.status === 401) {
