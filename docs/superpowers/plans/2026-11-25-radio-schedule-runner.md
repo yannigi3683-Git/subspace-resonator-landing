@@ -121,7 +121,7 @@ All tests use `TEST` shows at hours with no real show within 6 h. **The preview 
 - [ ] **V-A5** Chrome restart: files still present (persistent storage), console asks for sign-in, bar shows OFF.
 - [ ] **V-A6** Mid-show network cut of 40 s: reconnects to the same broadcast, track not restarted, chat kept. Two shows 15 s apart: the restreamer logs an END and a new GO LIVE, not a restart.
 - [ ] **V-A7** Phone line correct in all of the above.
-- [ ] **V-A9** Phone as the runner (A0d; the owner's phone is **Android, Chrome**, so the iPhone audio-start doubt does not apply): one TEST show from the phone with Chrome in front, screen left alone (does the wake lock keep it on?); then repeat with the screen locked, with Chrome in the background, and with battery saver on. Record each; the phone warning's wording follows the result.
+- [x] **V-A9** DROPPED (owner, 2026-12-15): the phone is a manual live backup only, never the SCHEDULE RUNNER device. Scheduled shows run from the PC. The phone line (V-A7) stays: the phone only reads the runner status.
 - [ ] **V-A8** Merge, `npm run check:api`, bundle hash changed.
 
 ## Effort

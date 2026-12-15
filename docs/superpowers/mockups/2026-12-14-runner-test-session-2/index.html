@@ -72,14 +72,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 <div class="strip">SUBSPACE RADIO · RELEASE 2 · SCHEDULE RUNNER <span>Test session 2 · preview only, nothing goes to the live site</span></div>
 
 <header class="band"><div class="wrap">
-  <h1>The PC locked, then the phone as broadcaster</h1>
-  <p class="lead">About 1 hour 45 min. The database is already done and Test 1 passed, so there is no setup. Three short TEST shows: the PC locked and repeating a track (Test 2), your Android phone with Chrome in front (Test 3), and the phone with its screen locked (Test 4). Tick each step as you go; the ticks stay on this device.</p>
+  <h1>The PC locked, REPEAT and END AT</h1>
+  <p class="lead">About 45 minutes. The database is already done and Test 1 passed, so there is no setup. One TEST show with the PC locked (Test 2). The phone is only the guest and reads the runner status line. Tick each step as you go; the ticks stay on this device.</p>
   <div class="links">
     <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin"><b>Host console (preview)</b><small>https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin</small></a>
     <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio"><b>Guest room (preview)</b><small>https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio</small></a>
     <a href="https://time.is/Jerusalem"><b>Exact Israel clock, with seconds</b><small>time.is/Jerusalem</small></a>
   </div>
-  <div class="warn"><b>The preview uses the real station.</b> A TEST show appears on the real <code>/radio</code> page, and when it goes on air, anyone waiting there sees it. So: start only when no real show is planned for the next 3 hours (a safety margin; the tests take under 2 hours), call every show <b>TEST</b>, and delete them at the end (Part G). Keep the restreamer off, as in session 1.</div>
+  <div class="warn"><b>The preview uses the real station.</b> A TEST show appears on the real <code>/radio</code> page, and when it goes on air, anyone waiting there sees it. So: start only when no real show is planned for the next 3 hours (a safety margin; the test takes under 1 hour), call every show <b>TEST</b>, and delete them at the end (Part G). Keep the restreamer off, as in session 1.</div>
   <div class="warn"><b>Before you start:</b> wait until Vercel has rebuilt the preview for the newest commit, then reload the host console once so you have the latest bar. The bar is now wider on the SCHEDULE tab, so the line <i>Next: TEST 2 at HH:MM Israel</i> should be readable in full.</div>
 </div></header>
 
@@ -104,45 +104,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
   </ol>
 </div></section>
 
-<section class="band part" id="e"><div class="wrap">
-  <h2>E. Test 3: Android phone as broadcaster, Chrome in front (about 30 min)</h2>
-  <p class="meta">Have ready: one or two short tracks stored on the phone. The PC becomes the guest.</p>
-  <ol class="steps">
-    <li data-k="e1">On the PC console press <span class="k">DISARM</span>. Only one device can be armed at a time.</li>
-    <li data-k="e2">On the phone in Chrome open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin">host console</a> (you are already signed in, or sign in).</li>
-    <li data-k="e3">SCHEDULE tab, NEW SHOW: <code>TEST 3</code>, start <b>15 minutes from now</b>. On its row: <span class="k">FILES</span>, <span class="k">ADD FILES</span>, pick the tracks, PLAY ONCE.
-      <span class="expect">an amber phone note about keeping Chrome in front. That is a reminder, not a block.</span></li>
-    <li data-k="e4">Tap <span class="k">ARM</span> on the phone.
-      <span class="expect">SCHEDULE RUNNER ARMED and <i>Keep Chrome in front until the show ends.</i></span></li>
-    <li data-k="e5">On the PC open an <b>Incognito</b> window (<span class="k">Ctrl + Shift + N</span>) and in it the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>, so it is a plain guest and not you as host.</li>
-    <li data-k="e6">Put the phone down with Chrome in front and do not touch it. Note whether the screen stays on by itself until the start.
-      <span class="expect">it stays on (the console asks Chrome to keep it awake). If it goes dark, write down how many minutes it took.</span></li>
-    <li data-k="e7">On the PC guest window: enter at the gate, listen, and note the on-air time, the music start, the sound quality and when it ends.
-      <span class="expect">on air 45 s before, music at the start, ends 30 s after the last track, a chat log file in the phone's Downloads.</span></li>
-    <li data-k="e8">On the phone press <span class="k">DISARM</span>.</li>
-  </ol>
-</div></section>
-
-<section class="band part" id="f"><div class="wrap">
-  <h2>F. Test 4: the same phone with the screen locked (about 25 min)</h2>
-  <p class="meta">This is the hard one. A locked Android phone may stop the page, so a failure here is a useful result, not a mistake. Keep the PC guest window from Test 3 open (or open it again in Incognito).</p>
-  <ol class="steps">
-    <li data-k="f1">On the phone, console, SCHEDULE tab: NEW SHOW <code>TEST 4</code>, start <b>15 minutes from now</b>, FILES with one short track (2 to 3 minutes), PLAY ONCE. Tap <span class="k">ARM</span>.</li>
-    <li data-k="f2">Wait until the bar says <i>Checks OK</i> (about 10 minutes before the start). Then press the phone's power button to <b>lock the screen</b>. Do not open anything else.</li>
-    <li data-k="f3">Watch the PC guest window only. Note the time it goes ON AIR (aim: 45 s before the start), the time music starts, and whether it ends by itself.
-      <span class="expect">either the same as Test 3, or a clear failure: the show never starts, starts late, or stops part-way. Write down which, and the times.</span></li>
-    <li data-k="f4">Wake the phone and look at the bar and the phone line.
-      <span class="expect">if it worked: Last: TEST 4 ended. If it did not: write down exactly what the bar says (for example MISSED or START FAILED). Take a screenshot.</span></li>
-    <li data-k="f5">On the phone press <span class="k">DISARM</span> if it still says ARMED.</li>
-  </ol>
-  <p class="note">If Test 4 fails, that is expected on some phones. I will change the phone warning in the app to say so plainly. Battery saver and Chrome in the background are tested after this, only if the locked screen works.</p>
+<section class="band part" id="later"><div class="wrap">
+  <h2>Not tested: the phone as a scheduled broadcaster</h2>
+  <p class="note">Decided 2026-12-15: the phone is a manual live backup only. Scheduled shows run from the PC, so the phone-as-broadcaster tests are dropped. The phone still reads the runner status line (Test 2).</p>
 </div></section>
 
 <section class="band part" id="g"><div class="wrap">
   <h2>G. Clean up (5 min)</h2>
   <ol class="steps">
     <li data-k="g1">Make sure nothing is armed: the bar says SCHEDULE RUNNER OFF on the PC and on the phone.</li>
-    <li data-k="g2">SCHEDULE tab: for TEST 2, TEST 3 and TEST 4 press <span class="k">DELETE</span>, then <span class="k">DELETE</span> again to confirm.
+    <li data-k="g2">SCHEDULE tab: for TEST 2 press <span class="k">DELETE</span>, then <span class="k">DELETE</span> again to confirm.
       <span class="expect">the list holds only your real shows. Their copied files on each device are removed with them.</span></li>
     <li data-k="g3">Open the real <a href="https://subspaceresonator.com/radio">subspaceresonator.com/radio</a> in a fresh tab and check no TEST show is listed.</li>
   </ol>
@@ -153,8 +124,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
   <p class="meta">No form. Write it in the chat, short, one line each. Times to the second where you have them.</p>
   <ul>
     <li><b>Test 2:</b> the two console screenshots (before locking, right after unlocking) with their times, when the phone reached the gate, when you first heard music, whether it repeated, whether it ended at END AT, the phone line, chat file saved.</li>
-    <li><b>Test 3:</b> did the phone screen stay on, on-air time and music time, sound OK on the PC, ended by itself, chat file on the phone.</li>
-    <li><b>Test 4:</b> did it start, on-air and music times, did it end, what the bar said when you woke the phone (screenshot).</li>
     <li><b>Anything odd:</b> a red line, a screen that looked wrong, text that was cut off.</li>
   </ul>
 </div></section>
