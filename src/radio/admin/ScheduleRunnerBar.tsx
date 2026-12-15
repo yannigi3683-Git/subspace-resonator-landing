@@ -40,7 +40,7 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
   const nextStart = next ? Date.parse(next.starts_at) : NaN;
   const nextLine = next && Number.isFinite(nextStart) ? `${next.title} at ${hhmm(nextStart)} Israel` : null;
   // No reminder while another console holds the lease: the show is armed, just not here.
-  const remind = !armed && !otherConsole && !!next && !!nextFiles && Number.isFinite(nextStart)
+  const remind = !armed && !otherConsole && !onPhone && !!next && !!nextFiles && Number.isFinite(nextStart)
     && nextStart - now <= REMIND_WITHIN_MS && nextStart > now - 30 * 60_000;
   const urgent = remind && nextStart - now <= URGENT_WITHIN_MS;
   const failed = !!failure && (phase === 'preflight' || phase === 'starting');
@@ -84,7 +84,7 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
             <span className="font-mono text-[10px] text-[#C2BDB1] shrink-0">Checks OK {ago(now - lastCheckAt)}</span>
           )}
           <span className="font-mono text-[11px] text-[#C2BDB1] lg:truncate min-w-0 lg:[flex-shrink:1000]">
-            {armed ? (onAir ? '' : 'Scheduled shows start and end by themselves.') : 'Scheduled shows will NOT start by themselves.'}
+            {armed ? (onAir ? '' : 'Scheduled shows start and end by themselves.') : onPhone ? '' : 'Scheduled shows will NOT start by themselves.'}
           </span>
         </div>
         {armed ? (
@@ -92,8 +92,8 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
             DISARM
           </button>
         ) : (
-          <button type="button" disabled={busy || onPhone} onClick={() => void runner.arm()}
-            className={`${BTN} ${busy || onPhone ? 'border-[#9A9DA5] text-[#C2BDB1]/60 cursor-not-allowed' : 'border-[#EDE5CF] text-[#EDE5CF] hover:bg-[#EDE5CF]/10'}`}>
+          <button type="button" disabled={busy || onPhone} aria-describedby={onPhone ? 'runner-phone-note' : undefined} onClick={() => void runner.arm()}
+            className={`${BTN} ${busy || onPhone ? 'border-[#9A9DA5] text-[#C2BDB1]/70 cursor-not-allowed' : 'border-[#EDE5CF] text-[#EDE5CF] hover:bg-[#EDE5CF]/10'}`}>
             {busy ? 'ARMING...' : 'ARM'}
           </button>
         )}
@@ -129,8 +129,8 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
       )}
       {notice && <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">{notice}</p>}
       {!armed && onPhone && (
-        <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">
-          Scheduled shows run from the PC. On a phone, use GO LIVE for a manual broadcast.
+        <p id="runner-phone-note" className="font-mono text-[11px] text-[#F5F1E8] leading-relaxed">
+          Scheduled shows only start from the PC. On a phone, press GO{NB}LIVE below to broadcast by hand.
         </p>
       )}
       {last && (

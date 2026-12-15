@@ -142,14 +142,17 @@ describe('ScheduleRunnerBar', () => {
     expect(arm).toBeDisabled();
     fireEvent.click(arm);
     expect(r.arm).not.toHaveBeenCalled();
-    expect(screen.getByText('Scheduled shows run from the PC. On a phone, use GO LIVE for a manual broadcast.')).toBeInTheDocument();
+    expect(screen.getByText(/Scheduled shows only start from the PC\. On a phone, press GO.LIVE below to broadcast by hand\./)).toBeInTheDocument();
+    expect(arm).toHaveAttribute('aria-describedby', 'runner-phone-note');
+    expect(screen.queryByText(/will NOT start by themselves/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('on a PC ARM works and there is no phone message', () => {
     const { r } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'ARM' }));
     expect(r.arm).toHaveBeenCalled();
-    expect(screen.queryByText(/run from the PC/)).toBeNull();
+    expect(screen.queryByText(/only start from the PC/)).toBeNull();
   });
 
   it('every button is a 44 px target and the copy has no em dash', () => {
