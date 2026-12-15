@@ -57,7 +57,7 @@ async function at(ms: number) {
   await act(async () => { tickFn(); await flush(); });
 }
 
-async function setup(over: { aal?: string; shows?: Show[]; files?: string[]; withHandle?: boolean } = {}) {
+async function setup(over: { aal?: string; shows?: Show[]; files?: string[]; withHandle?: boolean; endTimeoutMs?: number } = {}) {
   const { supabase, rpc } = makeSupabase();
   const { h, status } = makeHandle();
   const lib = await makeLib(over.files);
@@ -65,7 +65,7 @@ async function setup(over: { aal?: string; shows?: Show[]; files?: string[]; wit
   const handle = { current: over.withHandle === false ? null : h };
   const { result } = renderHook(() => useScheduleRunner({
     supabase, handle, shows, lib, getNow: () => now, authToken: async () => token(over.aal ?? 'aal2'),
-    ticker: (fn) => { tickFn = fn; return () => {}; }, label: 'Windows PC',
+    ticker: (fn) => { tickFn = fn; return () => {}; }, label: 'Windows PC', endTimeoutMs: over.endTimeoutMs,
   }));
   await act(async () => { await flush(); });
   return { result, rpc, h, status, lib };
@@ -155,6 +155,44 @@ describe('useScheduleRunner', () => {
     await at(T - 30_000);
     await at(T);
     expect(h.loadAndPlay).toHaveBeenCalledWith(expect.any(Array), { repeat: true });
+  });
+
+  it('a repeating show ends at END AT even when the deck never started playing (locked PC)', async () => {
+    const until = T + 10 * MIN;
+    const { result, h, status } = await setup({ shows: [{ id: 's1', title: 'Loop', starts_at: iso(T), aired_at: null, repeat_until: iso(until) }] });
+    h.loadAndPlay.mockImplementation(() => { status.playing = false; });
+    await act(async () => { await result.current.arm(); });
+    await at(T - 10 * MIN);
+    await at(T - 45_000);
+    status.broadcast = 'live';
+    status.connection = 'live';
+    station = { mode: 'live', live_session: { startedAt: 'B1' } };
+    await at(T - 30_000);
+    await at(T);
+    expect(result.current.onAir).toMatchObject({ repeating: true, endsAt: until, deckPlaying: false });
+    await at(T + 5 * MIN);
+    expect(h.endAuto).not.toHaveBeenCalled();
+    await at(until + 1000);
+    expect(h.endAuto).toHaveBeenCalledWith('B1');
+  });
+
+  it('retries a stuck end request and says so', async () => {
+    const until = T + 10 * MIN;
+    const { result, h, status } = await setup({ endTimeoutMs: 50, shows: [{ id: 's1', title: 'Loop', starts_at: iso(T), aired_at: null, repeat_until: iso(until) }] });
+    h.endAuto.mockImplementation(() => new Promise(() => {}));
+    await act(async () => { await result.current.arm(); });
+    await at(T - 10 * MIN);
+    await at(T - 45_000);
+    status.broadcast = 'live';
+    station = { mode: 'live', live_session: { startedAt: 'B1' } };
+    await at(T - 30_000);
+    await at(T);
+    await at(until + 1000);
+    expect(h.endAuto).toHaveBeenCalledTimes(1);
+    await new Promise((r) => setTimeout(r, 120));
+    await at(until + 40_000);
+    expect(result.current.onAir?.endNote).toMatch(/no answer/i);
+    expect(h.endAuto).toHaveBeenCalledTimes(2);
   });
 
   it('never goes live when the host sign-in is not 2FA, and says why', async () => {

@@ -4,7 +4,7 @@ import type { GoLiveHandle } from '../admin/GoLivePanel';
 import type { Show } from '../scheduleRules';
 import type { ShowFiles } from '../showFiles';
 import {
-  initialRunner, nextRunnerShow, stepRunner,
+  END_DELAY_MS, initialRunner, nextRunnerShow, stepRunner,
   type RunnerAction, type RunnerCtx, type RunnerEvent, type RunnerOutcome, type RunnerState, type ShowFilesInfo,
 } from '../scheduleRunner';
 import {
@@ -20,11 +20,19 @@ const HEARTBEAT_MS = 60_000;
 const FILES_EVERY_MS = 30_000;
 const STATION_FAST_MS = 5_000;
 const STATION_SLOW_MS = 30_000;
+const END_REQUEST_TIMEOUT_MS = 20_000;
 
 export interface RunnerLast {
   title: string;
   outcome: RunnerOutcome;
   at: number;
+}
+
+export interface OnAirInfo {
+  repeating: boolean;
+  endsAt: number | null;
+  deckPlaying: boolean | null;
+  endNote: string | null;
 }
 
 export interface RunnerView {
@@ -38,6 +46,7 @@ export interface RunnerView {
   otherConsole: { label: string; seenAt: string | null } | null;
   notice: string | null;
   busy: boolean;
+  onAir: OnAirInfo | null;
 }
 
 export interface ScheduleRunnerApi extends RunnerView {
@@ -55,17 +64,18 @@ interface Opts {
   authToken: () => Promise<string>;
   ticker?: typeof startTicker;
   label?: string;
+  endTimeoutMs?: number;
 }
 
 const EMPTY_VIEW: RunnerView = {
   phase: 'off', armed: false, next: null, nextFiles: null, failure: null, lastCheckAt: null, last: null,
-  otherConsole: null, notice: null, busy: false,
+  otherConsole: null, notice: null, busy: false, onAir: null,
 };
 
 const newLease = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-export function useScheduleRunner({ supabase, handle, shows, lib, getNow, authToken, ticker = startTicker, label }: Opts): ScheduleRunnerApi {
+export function useScheduleRunner({ supabase, handle, shows, lib, getNow, authToken, ticker = startTicker, label, endTimeoutMs = END_REQUEST_TIMEOUT_MS }: Opts): ScheduleRunnerApi {
   const [view, setView] = useState<RunnerView>(EMPTY_VIEW);
   const leaseRef = useRef(newLease());
   const stateRef = useRef<RunnerState>(initialRunner());
@@ -73,8 +83,8 @@ export function useScheduleRunner({ supabase, handle, shows, lib, getNow, authTo
   showsRef.current = shows;
   const filesRef = useRef<Record<string, ShowFilesInfo>>({});
   const stationRef = useRef<RunnerCtx['station']>(null);
-  const extraRef = useRef<Pick<RunnerView, 'failure' | 'lastCheckAt' | 'last' | 'otherConsole' | 'notice' | 'busy'>>({
-    failure: null, lastCheckAt: null, last: null, otherConsole: null, notice: null, busy: false,
+  const extraRef = useRef<Pick<RunnerView, 'failure' | 'lastCheckAt' | 'last' | 'otherConsole' | 'notice' | 'busy'> & { endNote: string | null }>({
+    failure: null, lastCheckAt: null, last: null, otherConsole: null, notice: null, busy: false, endNote: null,
   });
   const timesRef = useRef({ files: -Infinity, station: -Infinity, beat: -Infinity, tick: 0 });
   const pausedRef = useRef(0);
@@ -102,8 +112,24 @@ export function useScheduleRunner({ supabase, handle, shows, lib, getNow, authTo
       otherConsole: extraRef.current.otherConsole,
       notice: extraRef.current.notice,
       busy: extraRef.current.busy,
+      onAir: onAirInfo(state),
     };
     setView((prev) => (JSON.stringify(prev) === JSON.stringify(nextView) ? prev : nextView));
+  }
+
+  function onAirInfo(state: RunnerState): OnAirInfo | null {
+    if (state.phase !== 'on_air' && state.phase !== 'ending') return null;
+    const repeating = state.showRepeatUntil !== null;
+    const endsAt = repeating
+      ? state.showRepeatUntil
+      : state.deckStartedAt !== null ? state.deckStartedAt + state.showTotalMs + Math.max(0, pausedRef.current) + END_DELAY_MS : null;
+    const panel = handle.current?.status();
+    return {
+      repeating,
+      endsAt,
+      deckPlaying: state.deckStartedAt !== null && panel ? panel.playing : null,
+      endNote: extraRef.current.endNote,
+    };
   }
 
   function buildCtx(): RunnerCtx {
@@ -154,7 +180,7 @@ export function useScheduleRunner({ supabase, handle, shows, lib, getNow, authTo
     for (const [id, outcome] of Object.entries(out.state.outcomes)) {
       if (before.outcomes[id]) continue;
       const title = showsRef.current.find((s) => s.id === id)?.title ?? before.showTitle;
-      extraRef.current = { ...extraRef.current, last: { title, outcome, at: getNow() } };
+      extraRef.current = { ...extraRef.current, last: { title, outcome, at: getNow() }, endNote: null };
     }
     stateRef.current = out.state;
     for (const action of out.actions) void perform(action);
@@ -225,7 +251,14 @@ export function useScheduleRunner({ supabase, handle, shows, lib, getNow, authTo
       case 'end':
         return once('end', async () => {
           if (!panel) return;
-          await panel.endAuto(action.expect);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const res = await Promise.race([
+            panel.endAuto(action.expect),
+            new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), endTimeoutMs); }),
+          ]).finally(() => clearTimeout(timer));
+          const endNote = res === 'timeout' ? 'The end request got no answer. Trying again.'
+            : res.ok ? null : res.busy ? 'The server says the station belongs to another broadcast.' : 'The end request failed. Trying again.';
+          extraRef.current = { ...extraRef.current, endNote };
           await readStation();
         });
       case 'skipFile':

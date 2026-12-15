@@ -12,7 +12,7 @@ const SHOW: Show = { id: 's1', title: 'Psy Night Vol. 7', starts_at: iso(T), air
 function runner(over: Partial<RunnerView> = {}): ScheduleRunnerApi {
   return {
     phase: 'off', armed: false, next: SHOW, nextFiles: { count: 4, totalMs: 118 * MIN }, failure: null,
-    lastCheckAt: null, last: null, otherConsole: null, notice: null, busy: false,
+    lastCheckAt: null, last: null, otherConsole: null, notice: null, busy: false, onAir: null,
     arm: vi.fn(async () => {}), disarm: vi.fn(async () => {}), queueFinished: vi.fn(),
     ...over,
   };
@@ -82,6 +82,19 @@ describe('ScheduleRunnerBar', () => {
     expect(screen.getByText('Checks OK 1 min ago')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'DISARM' }));
     expect(r.disarm).toHaveBeenCalled();
+  });
+
+  it('on air it says when the show ends, and warns when the deck is silent or the end failed', () => {
+    setup({ phase: 'on_air', armed: true, onAir: { repeating: true, endsAt: T + 10 * MIN, deckPlaying: false, endNote: 'The end request failed. Trying again.' } }, { now: T + 5 * MIN });
+    expect(screen.getByText('Repeating until 22:10 Israel (END AT).')).toBeInTheDocument();
+    expect(screen.getByText('The deck is not playing right now.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The end request failed. Trying again.');
+  });
+
+  it('a play-once show says it plays once', () => {
+    setup({ phase: 'on_air', armed: true, onAir: { repeating: false, endsAt: T + 4 * MIN, deckPlaying: true, endNote: null } }, { now: T + MIN });
+    expect(screen.getByText('Plays once, ends about 22:04 Israel.')).toBeInTheDocument();
+    expect(screen.queryByText('The deck is not playing right now.')).toBeNull();
   });
 
   it('ON AIR while it runs a show', () => {

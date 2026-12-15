@@ -36,7 +36,7 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
   }, []);
 
   const now = getNow();
-  const { phase, armed, next, nextFiles, failure, lastCheckAt, last, otherConsole, notice, busy } = runner;
+  const { phase, armed, next, nextFiles, failure, lastCheckAt, last, otherConsole, notice, busy, onAir: airInfo } = runner;
   const nextStart = next ? Date.parse(next.starts_at) : NaN;
   const nextLine = next && Number.isFinite(nextStart) ? `${next.title} at ${hhmm(nextStart)} Israel` : null;
   // No reminder while another console holds the lease: the show is armed, just not here.
@@ -99,6 +99,20 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
         )}
       </div>
 
+      {armed && onAir && airInfo && (
+        <p className="font-mono text-[11px] text-[#F5F1E8] leading-relaxed">
+          {phase === 'ending' ? 'Ending the show now. ' : ''}
+          {airInfo.endsAt === null ? 'Waiting for the files to start.'
+            : airInfo.repeating ? `Repeating until ${hhmm(airInfo.endsAt)} Israel (END AT).`
+              : `Plays once, ends about ${hhmm(airInfo.endsAt)} Israel.`}
+        </p>
+      )}
+      {armed && onAir && airInfo?.deckPlaying === false && (
+        <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">The deck is not playing right now.</p>
+      )}
+      {armed && onAir && airInfo?.endNote && (
+        <p role="alert" className="font-mono text-[11px] text-[#FF8A84] leading-relaxed">{airInfo.endNote}</p>
+      )}
       {armed && onAir && (
         <p className="font-mono text-[10px] text-[#C2BDB1] leading-relaxed">DISARM keeps the show on air. You end it.</p>
       )}
