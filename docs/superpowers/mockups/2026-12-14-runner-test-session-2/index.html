@@ -84,20 +84,22 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 </div></header>
 
 <section class="band part" id="d"><div class="wrap">
-  <h2>D. Test 2: PC locked, REPEAT chosen at ARM (about 30 min)</h2>
-  <p class="meta">Have ready: one track of 3 to 4 minutes on the PC. Phone in your hand as the guest. This test sets REPEAT on the ARM bar, the option you asked for.</p>
+  <h2>D. Test 2, repeat: PC locked, REPEAT chosen at ARM (about 30 min)</h2>
+  <p class="meta">Have ready: one track of 3 to 4 minutes on the PC. The phone is the guest and <b>stays awake in your hand with the screen on</b> (a sleeping phone plays nothing, so it would hide the result). Only the PC gets locked. The first run showed ON AIR but no sound until the PC was woken, so this run records exactly what the PC does.</p>
   <ol class="steps">
-    <li data-k="d1">On the PC open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio.html#admin">host console</a> and sign in. Do not press GO LIVE.</li>
-    <li data-k="d2">Tab <span class="k">SCHEDULE</span>, NEW SHOW: <code>TEST 2</code>, start <b>15 minutes from now</b>, <span class="k">ADD TO SCHEDULE</span>.</li>
-    <li data-k="d3">TEST 2 row: <span class="k">FILES</span>, <span class="k">ADD FILES</span>, pick the one track. Leave PLAYBACK alone.</li>
-    <li data-k="d4">In the SCHEDULE RUNNER bar press <span class="k">REPEAT</span> under PLAYBACK and set END AT to <b>10 minutes after TEST 2 starts</b>. Then press <span class="k">ARM</span>.
-      <span class="expect">a green bar: ARMED, <i>Next: TEST 2 at HH:MM Israel</i> in full, and END AT holding your time. The FILES row of TEST 2 shows REPEAT too.</span></li>
-    <li data-k="d5">On the phone open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>, tap the padlock and sign in as host.
-      <span class="expect">a line at the top, green: <i>SCHEDULE RUNNER · armed on Windows PC · next TEST 2 HH:MM · seen … ago</i>.</span></li>
-    <li data-k="d6">At least 3 minutes before the start, lock the PC with <span class="k">Win + L</span> and step away. Watch only the phone from now on.</li>
-    <li data-k="d7">Note when you hear music on the phone, that the track repeats from the beginning when it ends, and when the show ends.
-      <span class="expect">music at about the start time, the track loops, and the show ends at END AT even in the middle of the track. The phone line turns <i>on air</i> and back to <i>armed</i>.</span></li>
-    <li data-k="d8">Unlock the PC and look at the bar and Downloads.
+    <li data-k="d0">Clean start. On the PC console: if the bar says ARMED, press <span class="k">DISARM</span>. On the SCHEDULE tab delete the old <code>TEST 2</code> (DELETE, DELETE) if it is still listed. Reload the console page once (F5) and sign in again if asked.</li>
+    <li data-k="d1">Tab <span class="k">SCHEDULE</span>, NEW SHOW: <code>TEST 2</code>, start <b>15 minutes from now</b>, <span class="k">ADD TO SCHEDULE</span>.</li>
+    <li data-k="d2">TEST 2 row: <span class="k">FILES</span>, <span class="k">ADD FILES</span>, pick the one track.</li>
+    <li data-k="d3">In the SCHEDULE RUNNER bar press <span class="k">REPEAT</span> and set END AT to <b>10 minutes after TEST 2 starts</b>. Then press <span class="k">ARM</span>.
+      <span class="expect">a green bar: ARMED, <i>Next: TEST 2 at HH:MM Israel</i> in full, and END AT holding your time.</span></li>
+    <li data-k="d4">On the phone open the <a href="https://subspace-resonator-git-feat-ra-321357-yannigi3683-gits-projects.vercel.app/radio">guest room</a>, tap the padlock and sign in as host. Set the phone's screen timeout to 10 minutes (or keep touching it).
+      <span class="expect">a green line at the top: <i>SCHEDULE RUNNER · armed on Windows PC · next TEST 2 HH:MM · seen … ago</i>.</span></li>
+    <li data-k="d5"><b>Screenshot the PC console</b> (the bar and the deck) and write down the time, then at least 3 minutes before the start lock the PC with <span class="k">Win + L</span> and step away.</li>
+    <li data-k="d6">On the phone, when the standby screen changes to the <b>entry gate</b> (about 45 s before the start), <b>enter the room</b> and leave the phone awake. Write down the time of the gate and the time you hear the first sound. Do not touch the PC.
+      <span class="expect">the phone line turns <i>on air</i>, music starts at the start time, then the track repeats when it ends.</span></li>
+    <li data-k="d7">If you hear nothing at the start time, keep waiting 2 minutes and write down what the phone shows (line, pill, any TAP button). Do not unlock the PC before the end time unless 2 minutes pass with no sound.</li>
+    <li data-k="d8">When you do unlock the PC: <b>before touching anything, screenshot the console</b> (the bar, the deck position, the sign above FILE DECK) and write down the time. Then note whether the music started at that moment.</li>
+    <li data-k="d9">After END AT passes, check the bar and Downloads.
       <span class="expect">Last: TEST 2 ended HH:MM, chat log saved, and a chat log file in Downloads.</span></li>
   </ol>
 </div></section>
@@ -150,7 +152,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
   <h2>What to tell me afterwards</h2>
   <p class="meta">No form. Write it in the chat, short, one line each. Times to the second where you have them.</p>
   <ul>
-    <li><b>Test 2:</b> music heard at (time), did the track repeat, did it end at END AT in the middle of the track, did the phone line turn green then on air then armed, chat file saved.</li>
+    <li><b>Test 2:</b> the two console screenshots (before locking, right after unlocking) with their times, when the phone reached the gate, when you first heard music, whether it repeated, whether it ended at END AT, the phone line, chat file saved.</li>
     <li><b>Test 3:</b> did the phone screen stay on, on-air time and music time, sound OK on the PC, ended by itself, chat file on the phone.</li>
     <li><b>Test 4:</b> did it start, on-air and music times, did it end, what the bar said when you woke the phone (screenshot).</li>
     <li><b>Anything odd:</b> a red line, a screen that looked wrong, text that was cut off.</li>
