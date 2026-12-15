@@ -92,8 +92,8 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
             DISARM
           </button>
         ) : (
-          <button type="button" disabled={busy} onClick={() => void runner.arm()}
-            className={`${BTN} ${busy ? 'border-[#9A9DA5] text-[#C2BDB1]/60' : 'border-[#EDE5CF] text-[#EDE5CF] hover:bg-[#EDE5CF]/10'}`}>
+          <button type="button" disabled={busy || onPhone} onClick={() => void runner.arm()}
+            className={`${BTN} ${busy || onPhone ? 'border-[#9A9DA5] text-[#C2BDB1]/60 cursor-not-allowed' : 'border-[#EDE5CF] text-[#EDE5CF] hover:bg-[#EDE5CF]/10'}`}>
             {busy ? 'ARMING...' : 'ARM'}
           </button>
         )}
@@ -128,8 +128,10 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
         </p>
       )}
       {notice && <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">{notice}</p>}
-      {armed && onPhone && (
-        <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">Keep Chrome in front until the show ends.</p>
+      {!armed && onPhone && (
+        <p className="font-mono text-[11px] text-[#FFC877] leading-relaxed">
+          Scheduled shows run from the PC. On a phone, use GO LIVE for a manual broadcast.
+        </p>
       )}
       {last && (
         <p className="font-mono text-[11px] text-[#C2BDB1] leading-relaxed">
@@ -144,7 +146,7 @@ export default function ScheduleRunnerBar({ runner, getNow, zone, onPhone, onRep
           onRepeat={(until) => onRepeat(next.id, until)} />
       )}
 
-      {!armed && (
+      {!armed && !onPhone && (
         <p className="[@media(max-height:820px)]:hidden font-mono text-[10px] text-[#C2BDB1] leading-relaxed">
           Arm on the device holding the files. Reloading the page disarms.
         </p>

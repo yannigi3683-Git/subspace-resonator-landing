@@ -158,7 +158,7 @@ export default function ShowFilesRow({ show, shows, lib, durable, onPhone, onNeo
           {onPhone && (
             <p className="font-mono text-[11px] text-amber-400 flex gap-2 leading-relaxed">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>Phone: keep Chrome in front from ARM to the show&apos;s end. The screen stays on by itself. Long show? Plug in a charger.</span>
+              <span>Phone: scheduled shows run from the PC, so files added here will not play by themselves.</span>
             </p>
           )}
           {problem && (

@@ -54,18 +54,16 @@ describe('ShowFilesRow, closed', () => {
     expect(await screen.findByRole('button', { name: 'FILES · 2 files · 35:05 · on this device' })).toBeInTheDocument();
   });
 
-  it('on a phone (the backup broadcaster) files can be added too, with a warning to keep Chrome in front', async () => {
+  it('on a phone it says scheduled shows run from the PC', async () => {
     setup({ onPhone: true });
     await open();
-    expect(screen.getByRole('button', { name: 'ADD FILES' })).toBeInTheDocument();
-    expect(screen.getByText(/keep Chrome in front from ARM to the show's end/)).toBeInTheDocument();
-    expect(screen.getByText(/Long show\? Plug in a charger\./)).toBeInTheDocument();
+    expect(screen.getByText(/scheduled shows run from the PC, so files added here will not play by themselves/)).toBeInTheDocument();
   });
 
   it('shows no phone warning on a PC', async () => {
     setup();
     await open();
-    expect(screen.queryByText(/keep Chrome in front/)).toBeNull();
+    expect(screen.queryByText(/run from the PC/)).toBeNull();
   });
 
   it('says so plainly when this browser cannot keep files', async () => {

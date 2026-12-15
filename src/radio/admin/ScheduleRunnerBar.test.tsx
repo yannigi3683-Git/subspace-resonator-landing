@@ -136,9 +136,20 @@ describe('ScheduleRunnerBar', () => {
     expect(onRepeat).toHaveBeenCalledWith('s1', iso(T + 2 * 60 * MIN));
   });
 
-  it('on a phone, reminds to keep Chrome in front while armed', () => {
-    setup({ armed: true, phase: 'armed' }, { onPhone: true });
-    expect(screen.getByText(/Keep Chrome in front until the show ends/)).toBeInTheDocument();
+  it('on a phone ARM is blocked and the bar says where scheduled shows run', () => {
+    const { r } = setup({}, { onPhone: true });
+    const arm = screen.getByRole('button', { name: 'ARM' });
+    expect(arm).toBeDisabled();
+    fireEvent.click(arm);
+    expect(r.arm).not.toHaveBeenCalled();
+    expect(screen.getByText('Scheduled shows run from the PC. On a phone, use GO LIVE for a manual broadcast.')).toBeInTheDocument();
+  });
+
+  it('on a PC ARM works and there is no phone message', () => {
+    const { r } = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'ARM' }));
+    expect(r.arm).toHaveBeenCalled();
+    expect(screen.queryByText(/run from the PC/)).toBeNull();
   });
 
   it('every button is a 44 px target and the copy has no em dash', () => {
