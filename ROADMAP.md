@@ -74,6 +74,11 @@ Candidate fixes: an INPUT LOST alarm with reconnect, switching input mid-show. D
 
 ## 5. Site and tooling (not urgent)
 
+- **A missing file is cached for a year. Deferred by owner decision, 2026-12-25** (rare, never seen for a real
+  visitor). `vercel.json` puts `immutable` on everything under `/assets/`, including 404s. Seen while verifying PR #71:
+  for a few seconds during a deploy the new page asked for a bundle that answered 404, and a browser that catches that
+  could keep the broken page until its cache is cleared. Until fixed: merge only while off air.
+
 - Galaxy 604 Spotify album URL; debut album structured data once released.
 - Restreamer remote start (needs a Task Scheduler setup) and a single-instance guard.
 - R2 lifecycle rule (blocked on a Cloudflare token with wider scope).
