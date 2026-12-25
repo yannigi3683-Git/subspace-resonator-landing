@@ -16,6 +16,7 @@ import { extractTrackMeta, type TrackTags } from '../artwork';
 import { computeSetTimes, formatClockTime } from '../setTimes';
 import { carriesFiles, collectDroppedAudio, isAudioFile } from '../dropFiles';
 import type { NowPlayingMode } from '../nowPlaying';
+import { TITLE_MAX } from '../scheduleRules';
 import { useStation } from '../hooks/useStation';
 import { useDeepBufferStatus } from '../hooks/useDeepBufferStatus';
 import type { DeepBufferState } from '../hls/deepBufferProbe';
@@ -74,6 +75,8 @@ interface Props {
   onStatusChange?: (status: BroadcastStatus) => void;
   // The show the schedule says is on now or soon, used to pre-fill BROADCAST TITLE off air.
   suggestedTitle?: { title: string; when: string } | null;
+  // Called after a title edited on air is saved, so the console can mark that show aired.
+  onTitleSaved?: (title: string) => void;
   // Elements in the console header that the deep-buffer status and DOWNLOAD CHAT LOG render
   // into. Absent (tests, standalone use) they render at the top of the panel instead.
   headerSlots?: { status: HTMLElement | null; actions: HTMLElement | null } | null;
@@ -104,6 +107,7 @@ const LAMP: Record<LampKind, string> = {
   off: 'bg-[#2A2627] border border-[#9A9DA5] text-[#C2BDB1]',
 };
 const WOOD = 'linear-gradient(90deg,#3B2414,#5A3A22 18%,#4A2E1A 50%,#5E3D24 82%,#3B2414)';
+const DEFAULT_TITLE = 'Subspace Radio Live';
 const GRAIN = 'repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)';
 const GAIN_SCALE = [{ t: '+6' }, { t: '0', hot: true }, { t: '-∞' }] as const;
 const FADE_SCALE = [{ t: '30s' }, { t: '15s' }, { t: '0s' }] as const;
@@ -113,7 +117,7 @@ interface AudioDevice {
   label: string;
 }
 
-export default function GoLivePanel({ supabase, authToken, listenerCount = 0, onStatusChange, suggestedTitle, headerSlots }: Props) {
+export default function GoLivePanel({ supabase, authToken, listenerCount = 0, onStatusChange, suggestedTitle, onTitleSaved, headerSlots }: Props) {
   const [status, setStatus] = useState<BroadcastStatus>('idle');
   const [confirmEnd, setConfirmEnd] = useState(false);
   useEffect(() => { if (status !== 'live') setConfirmEnd(false); }, [status]);
@@ -258,6 +262,60 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     prefilledRef.current = suggestedTitle.title;
     if (title !== suggestedTitle.title) setTitle(suggestedTitle.title);
   }, [suggestedTitle, status, station?.mode, title]);
+
+  // Title edit while live. null = editor closed.
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const [titleSaving, setTitleSaving] = useState(false);
+  const [titleError, setTitleError] = useState('');
+  useEffect(() => { if (status !== 'live') setTitleDraft(null); }, [status]);
+
+  function applyAirTitle(next: string) {
+    titleRef.current = next; // re-sent by every reconnect
+    prefilledRef.current = next === suggestedTitle?.title ? next : null;
+    setTitle(next === DEFAULT_TITLE ? '' : next);
+  }
+
+  // Follow a title changed outside this console, so the bar shows what listeners get and a reconnect
+  // does not bring the old one back. Only a CHANGE counts: at GO LIVE the row can still hold the
+  // previous show's title for a moment.
+  const seenAirTitleRef = useRef<string | null>(null);
+  useEffect(() => {
+    const next = station?.live_title ?? null;
+    if (next === seenAirTitleRef.current) return;
+    seenAirTitleRef.current = next;
+    if (next && status === 'live' && station?.mode === 'live' && next !== titleRef.current) applyAirTitle(next);
+  }, [station?.live_title, station?.mode, status]);
+
+  // Writes live_title only. live_session is what listeners, chat and the restreamer key on, so they
+  // see the same broadcast. RLS refuses an update as 200 with zero rows, hence the select.
+  async function saveAirTitle(raw: string) {
+    const next = raw.trim().slice(0, TITLE_MAX) || DEFAULT_TITLE;
+    setTitleSaving(true);
+    setTitleError('');
+    try {
+      const { data, error } = await supabase
+        .from('station').update({ live_title: next }).eq('id', true).eq('mode', 'live').select('live_title');
+      if (error || !data?.length) throw new Error(error?.message ?? 'refused');
+      applyAirTitle(next);
+      setTitleDraft(null);
+      onTitleSaved?.(next);
+    } catch (err) {
+      console.warn('[title] not saved', err);
+      setTitleError('Not saved. Listeners still see the old title. Try again.');
+    } finally {
+      setTitleSaving(false);
+    }
+  }
+
+  // Track names go out only while a file plays, whatever SHOW TO LISTENERS says.
+  const showsTitleOnly = npMode !== 'off' && !filePlaying;
+
+  const editingTitle = status === 'live' && titleDraft !== null && !confirmEnd;
+
+  function openTitleEditor() {
+    setTitleError('');
+    setTitleDraft(title);
+  }
 
   // Whether listeners are actually on the deep-buffer stream. The restreamer runs on another
   // machine with no window to watch when the host is broadcasting from elsewhere, so this badge is
@@ -608,7 +666,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
     teardownMixer();
     setStatus('starting');
     setErrorMsg('');
-    titleRef.current = title || 'Subspace Radio Live';
+    titleRef.current = title || DEFAULT_TITLE;
     authToken().then((t) => { tokenRef.current = t; }).catch(() => {});
 
     // AudioContext must be created in the gesture handler for iOS compatibility
@@ -1580,10 +1638,22 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                           </button>
                         ))}
                       </div>
-                      <span className={`${HINT} [@media(max-height:820px)]:hidden`}>
-                        {npMode === 'peek' ? 'Pops in 30s each minute + on track change.' : npMode === 'off' ? 'Hidden from listeners.' : 'Always visible to listeners.'}
-                      </span>
-                      {nextTrack && (
+                      {!showsTitleOnly && (
+                        <span className={`${HINT} [@media(max-height:820px)]:hidden`}>
+                          {npMode === 'peek' ? 'Pops in 30s each minute + on track change.' : npMode === 'off' ? 'Hidden from listeners.' : 'Always visible to listeners.'}
+                        </span>
+                      )}
+                      {/* Two short lines in the NEXT readout's place, so a short laptop loses no track row.
+                          Phones (either way up) have no room for the title in the pinned bar, so there this
+                          row always shows and carries the EDIT button. */}
+                      <div className={`flex items-center gap-2 grow basis-0 min-w-[9rem] max-md:basis-full ${showsTitleOnly ? '' : 'md:hidden [@media(max-height:500px)]:!flex'}`}>
+                        <span role="status" className={`flex-1 min-w-0 font-sans text-[12px] leading-[1.25] ${showsTitleOnly ? 'text-[#FFC877]' : 'text-[#F5F1E8]'}`}>
+                          <span className={`block ${showsTitleOnly ? '' : 'text-[#C2BDB1]'}`}>{showsTitleOnly ? 'No file playing.' : 'TITLE ON AIR'}</span>
+                          <span className="block truncate" title={title || 'LIVE DJ'}>{showsTitleOnly && 'Listeners see: '}{title || 'LIVE DJ'}</span>
+                        </span>
+                        <button type="button" aria-label="Edit title" onClick={openTitleEditor} className={`${BTN} shrink-0 [@media(pointer:coarse)]:min-w-[44px] md:hidden [@media(max-height:500px)]:!inline-flex`}>EDIT</button>
+                      </div>
+                      {nextTrack && !showsTitleOnly && (
                         <span className="ml-auto grow basis-0 min-w-[6rem] font-mono text-[12px] text-[#C2BDB1] truncate">
                           NEXT <span className="text-[#F5F1E8]">{nextTrack.name}</span>
                         </span>
@@ -1992,8 +2062,8 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
         className="sticky bottom-0 z-10 shrink-0 flex flex-col rounded-[5px] border border-[#8E8574] border-x-[6px] md:border-x-[14px] border-x-[#4E301B] pb-[env(safe-area-inset-bottom)]"
         style={{ background: 'linear-gradient(180deg,#34302B,#26231F)', boxShadow: '0 -6px 20px rgba(0,0,0,.35)' }}
       >
-        <div className="grid grid-cols-1 md:[grid-template-columns:clamp(190px,15vw,240px)_minmax(0,1fr)_clamp(230px,18vw,280px)] gap-3 md:gap-[clamp(14px,1.6vw,26px)] items-center px-2.5 py-2 md:px-3">
-          <div aria-hidden="true" className={`hidden md:flex flex-col justify-center gap-1 w-full min-h-[46px] px-3.5 py-1.5 rounded-sm ${LAMP[lampKind]}`} style={lampKind === 'err' ? { background: 'repeating-linear-gradient(135deg,rgba(217,43,37,.16) 0 10px,transparent 10px 20px)' } : undefined}>
+        <div className={`grid grid-cols-1 ${editingTitle ? 'md:[grid-template-columns:minmax(0,1fr)_clamp(230px,18vw,280px)] lg:[grid-template-columns:clamp(190px,15vw,240px)_minmax(0,1fr)_clamp(230px,18vw,280px)]' : 'md:[grid-template-columns:clamp(190px,15vw,240px)_minmax(0,1fr)_clamp(230px,18vw,280px)]'} gap-3 md:gap-[clamp(14px,1.6vw,26px)] items-center px-2.5 py-2 md:px-3`}>
+          <div aria-hidden="true" className={`hidden ${editingTitle ? 'lg:flex' : 'md:flex'} flex-col justify-center gap-1 w-full min-h-[46px] px-3.5 py-1.5 rounded-sm ${LAMP[lampKind]}`} style={lampKind === 'err' ? { background: 'repeating-linear-gradient(135deg,rgba(217,43,37,.16) 0 10px,transparent 10px 20px)' } : undefined}>
             <span className="flex items-center gap-3 font-display font-bold text-[18px] tracking-[0.18em]">
               <span className={`inline-block w-2.5 h-2.5 rounded-full bg-current ${isLive ? 'animate-pulse' : 'opacity-60'}`} />
               {lampText}
@@ -2019,6 +2089,41 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   <span className="text-[13px] text-[#DCD7CC]">Nothing has ended yet. The show stays on air until you confirm.</span>
                 </p>
               </div>
+            ) : editingTitle ? (
+              <form
+                onSubmit={(e) => { e.preventDefault(); void saveAirTitle(titleDraft ?? ''); }}
+                onKeyDown={(e) => { if (e.key === 'Escape' && !titleSaving) setTitleDraft(null); }}
+                className="flex flex-col gap-1.5"
+              >
+                <div className="flex items-center flex-wrap gap-2">
+                  <div className="flex-1 min-w-[15rem] flex items-center gap-2">
+                    <label htmlFor="air-title-input" className={`${LABEL} shrink-0 sr-only 2xl:not-sr-only`}>TITLE ON AIR</label>
+                    <input
+                      id="air-title-input"
+                      type="text"
+                      autoFocus
+                      enterKeyHint="done"
+                      maxLength={TITLE_MAX}
+                      value={titleDraft ?? ''}
+                      onChange={(e) => setTitleDraft(e.target.value)}
+                      placeholder="LIVE DJ"
+                      disabled={titleSaving}
+                      className={`${INPUT} flex-1 min-w-0`}
+                    />
+                    <button type="submit" disabled={titleSaving} className={`${BTN} shrink-0 !bg-[#EDE5CF] !text-[#17140E] font-bold`}>{titleSaving ? 'SAVING...' : 'SAVE'}</button>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0 max-md:w-full">
+                    <button type="button" disabled={titleSaving} onClick={() => setTitleDraft(null)} className={`${BTN} shrink-0`}>CANCEL</button>
+                    {/* Fills the field; only SAVE puts a title on air. */}
+                    {suggestedTitle && suggestedTitle.title !== titleDraft && (
+                      <button type="button" disabled={titleSaving} onClick={() => setTitleDraft(suggestedTitle.title)} title={`${suggestedTitle.title} · ${suggestedTitle.when}`} className={`${BTN} min-w-0 max-md:flex-1`}>
+                        <span className="truncate max-w-[16rem]">USE SCHEDULED: {suggestedTitle.title}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {titleError && <p role="alert" className="m-0 font-sans text-[12px] text-[#FF8A84]">{titleError}</p>}
+              </form>
             ) : isLive ? (
               <div className="flex flex-col max-md:flex-row max-md:items-center gap-1.5 max-md:gap-3">
                 <div className="max-md:hidden flex items-baseline justify-between gap-x-2.5 flex-wrap">
@@ -2027,7 +2132,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                 <div className="max-md:flex-1 max-md:min-w-[56px]">
                   <LevelMeter getAnalysis={() => mixerRef.current?.analysis ?? null} />
                 </div>
-                <div className="flex items-center flex-wrap gap-x-[18px] gap-y-1 font-mono text-[12px] text-[#C2BDB1]">
+                <div className="flex items-center flex-wrap [@media(max-height:500px)]:flex-nowrap gap-x-[18px] gap-y-1 font-mono text-[12px] text-[#C2BDB1]">
                   <span className="flex items-center gap-1">
                     LISTENERS:{' '}
                     <motion.span
@@ -2040,7 +2145,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       {listenerCount}
                     </motion.span>
                   </span>
-                  <span className="flex items-center gap-1 tabular-nums">
+                  <span className="flex items-center gap-1 tabular-nums whitespace-nowrap">
                     {(() => {
                       const bars = currentBitrate && activeCeiling
                         ? Math.max(0, Math.min(5, Math.round((currentBitrate / activeCeiling) * 5)))
@@ -2062,8 +2167,11 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                       </span>
                     )}
                   </span>
-                  <span className="max-md:hidden min-w-0 truncate" title={title || 'Untitled'}>
-                    TITLE <span className="text-[#F5F1E8]">{title || 'Untitled'}</span>
+                  <span className="max-md:hidden min-w-0 flex items-center gap-2">
+                    <span className="min-w-0 truncate" title={title || 'LIVE DJ'}>
+                      TITLE <span data-testid="air-title" className="text-[#F5F1E8]">{title || 'LIVE DJ'}</span>
+                    </span>
+                    <button type="button" aria-label="Edit title" onClick={openTitleEditor} className={`${TOOL} shrink-0 [@media(pointer:coarse)]:min-w-[44px] [@media(max-height:500px)]:hidden`}>EDIT</button>
                   </span>
                 </div>
               </div>
@@ -2085,7 +2193,7 @@ export default function GoLivePanel({ supabase, authToken, listenerCount = 0, on
                   <span className={LABEL}>BROADCAST TITLE</span>
                   <input
                     type="text"
-                    maxLength={80}
+                    maxLength={TITLE_MAX}
                     value={title}
                     onChange={(e) => { titleEditedRef.current = true; prefilledRef.current = null; setTitle(e.target.value); }}
                     placeholder="Subspace Radio Live"

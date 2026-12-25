@@ -11,7 +11,7 @@ vi.mock('../supabaseClient', () => ({ makeSupabase: vi.fn() }));
 // AdminConsole's job is tab / mount-persistence / live-indicator coordination — not RTC.
 // Mock GoLivePanel with a stub that lets the test drive onStatusChange.
 vi.mock('./GoLivePanel', () => ({
-  default: ({ onStatusChange, listenerCount, suggestedTitle }: { onStatusChange?: (s: string) => void; listenerCount?: number; suggestedTitle?: { title: string; when: string } | null }) => (
+  default: ({ onStatusChange, listenerCount, suggestedTitle, onTitleSaved }: { onTitleSaved?: (t: string) => void; onStatusChange?: (s: string) => void; listenerCount?: number; suggestedTitle?: { title: string; when: string } | null }) => (
     <div data-testid="go-live-panel">
       <span data-testid="suggested">{suggestedTitle ? `${suggestedTitle.title} | ${suggestedTitle.when}` : 'none'}</span>
       <span data-testid="listener-count">{listenerCount}</span>
@@ -20,6 +20,12 @@ vi.mock('./GoLivePanel', () => ({
       </button>
       <button data-testid="fake-end" onClick={() => onStatusChange?.('idle')}>
         end
+      </button>
+      <button data-testid="fake-title" onClick={() => onTitleSaved?.('Psy Night Vol. 7')}>
+        title
+      </button>
+      <button data-testid="fake-other-title" onClick={() => onTitleSaved?.('Something Else')}>
+        other
       </button>
     </div>
   ),
@@ -249,6 +255,21 @@ describe('AdminConsole', () => {
     scheduleState.now = SHOW_AT + 7 * 86_400_000 - 10 * 60_000;
     fireEvent.click(screen.getByTestId('fake-go-live'));
     expect(scheduleState.markAired).toHaveBeenNthCalledWith(2, 'later');
+  });
+
+  it('marks a scheduled show aired when the live title is changed to it, and only then', () => {
+    render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
+    fireEvent.click(screen.getByTestId('fake-other-title'));
+    expect(scheduleState.markAired).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('fake-title'));
+    expect(scheduleState.markAired).toHaveBeenCalledWith('tonight');
+  });
+
+  it('does not mark a show aired by title hours before it starts', () => {
+    scheduleState.now = SHOW_AT - 5 * 3_600_000;
+    render(<AdminConsole supabase={makeProp()} authToken={async () => 't'} />);
+    fireEvent.click(screen.getByTestId('fake-title'));
+    expect(scheduleState.markAired).not.toHaveBeenCalled();
   });
 
   it('hands the schedule suggestion to the broadcast panel, with its Israel time', () => {
