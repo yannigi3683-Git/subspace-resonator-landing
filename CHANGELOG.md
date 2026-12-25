@@ -6,7 +6,7 @@ lives in `CLAUDE.md`, the specs under `docs/superpowers/specs/` and the git hist
 This file was created on 2026-12-11. Releases before it are summarised from `CLAUDE.md`, one line
 each; the exact commits are in git.
 
-## Not released yet (`feat/live-title-edit`, waiting for the owner's preview test)
+## Released 2026-12-25 (`feat/live-title-edit`, live on subspaceresonator.com)
 
 ### Change the show title while on air
 - **EDIT** next to TITLE in the bottom bar (on a phone, under OFF / ALWAYS / PEEK). Listeners see the new title
