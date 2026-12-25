@@ -1936,3 +1936,121 @@ describe('GoLivePanel host console H2 deck features', () => {
     expect(el.pause).not.toHaveBeenCalled();
   });
 });
+
+describe('GoLivePanel title edit while live', () => {
+  type Row = ReturnType<typeof useStation>;
+  const row = (mode: string, live_title: string | null) =>
+    ({ mode, live_title, live_session: null, slow_mode_s: 0, locked: false }) as unknown as Row;
+
+  function makeDb(result: { data: unknown; error: null | { message: string } }) {
+    const select = vi.fn().mockResolvedValue(result);
+    const eqMode = vi.fn(() => ({ select }));
+    const eqId = vi.fn(() => ({ eq: eqMode }));
+    const update = vi.fn(() => ({ eq: eqId }));
+    const supabase = Object.assign(makeSupabase(), { from: vi.fn(() => ({ update })) }) as unknown as SupabaseClient;
+    return { supabase, update, eqMode };
+  }
+  const saved = { data: [{ live_title: 'x' }], error: null };
+  const lastTitle = () => mockPublisherConnect.mock.calls[mockPublisherConnect.mock.calls.length - 1]?.[1];
+
+  async function goLive(db: ReturnType<typeof makeDb>, extra: Partial<Parameters<typeof GoLivePanel>[0]> = {}) {
+    mockPublisherConnect.mockImplementation(async () => {
+      await Promise.resolve();
+      publisherCallbacksRef.current?.onSessionReady('cf-title');
+    });
+    vi.mocked(useStation).mockReturnValue(row('off', 'Last Week'));
+    const ui = (more = {}) => <GoLivePanel supabase={db.supabase} authToken={async () => 'token'} {...extra} {...more} />;
+    const view = render(ui());
+    fireEvent.change(screen.getByPlaceholderText('Subspace Radio Live'), { target: { value: 'Disco Noizz' } });
+    fireEvent.click(screen.getByTestId('go-live-btn'));
+    await waitFor(() => screen.getByTestId('end-btn'));
+    return { rerender: (more = {}) => view.rerender(ui(more)) };
+  }
+  // The automatic retry (about 1 s), not GO LIVE: GO LIVE re-reads the title field and would hide a stale one.
+  async function dropAndReconnect() {
+    const before = mockPublisherConnect.mock.calls.length;
+    act(() => { publisherCallbacksRef.current?.onDispatch({ type: 'ERROR' }); });
+    await waitFor(() => expect(mockPublisherConnect.mock.calls.length).toBeGreaterThan(before), { timeout: 3000 });
+  }
+  const onAir = () => screen.getByTestId('air-title').textContent;
+  const openEditor = () => fireEvent.click(screen.getAllByRole('button', { name: 'Edit title' })[0]);
+  const input = () => screen.getByLabelText('TITLE ON AIR') as HTMLInputElement;
+
+  it('saves only live_title on a live station, and a reconnect re-sends the new title', async () => {
+    const db = makeDb(saved);
+    const onTitleSaved = vi.fn();
+    await goLive(db, { onTitleSaved });
+    openEditor();
+    expect(input().value).toBe('Disco Noizz');
+    fireEvent.change(input(), { target: { value: '  DJ SET LIVE ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
+    await waitFor(() => expect(onAir()).toBe('DJ SET LIVE'));
+    expect(db.update).toHaveBeenCalledWith({ live_title: 'DJ SET LIVE' });
+    expect(db.eqMode).toHaveBeenCalledWith('mode', 'live');
+    expect(onTitleSaved).toHaveBeenCalledWith('DJ SET LIVE');
+
+    await dropAndReconnect();
+    expect(lastTitle()).toBe('DJ SET LIVE');
+  });
+
+  it.each([
+    ['refused with zero rows', { data: [], error: null }],
+    ['an error', { data: null, error: { message: 'nope' } }],
+  ])('keeps the old title and says so on %s', async (_n, result) => {
+    const onTitleSaved = vi.fn();
+    await goLive(makeDb(result), { onTitleSaved });
+    openEditor();
+    fireEvent.change(input(), { target: { value: 'New' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Not saved'));
+    expect(input().value).toBe('New');
+    fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }));
+    expect(onAir()).toBe('Disco Noizz');
+    expect(onTitleSaved).not.toHaveBeenCalled();
+  });
+
+  it('an empty title goes back to LIVE DJ', async () => {
+    const db = makeDb(saved);
+    await goLive(db);
+    openEditor();
+    fireEvent.change(input(), { target: { value: ' ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
+    await waitFor(() => expect(onAir()).toBe('LIVE DJ'));
+    expect(db.update).toHaveBeenCalledWith({ live_title: 'Subspace Radio Live' });
+  });
+
+  it('fills in the scheduled title, but only SAVE puts it on air', async () => {
+    const db = makeDb(saved);
+    await goLive(db, { suggestedTitle: { title: 'Goa Classics 1998', when: '21:00 Israel' } });
+    openEditor();
+    fireEvent.click(screen.getByRole('button', { name: /USE SCHEDULED/ }));
+    expect(input().value).toBe('Goa Classics 1998');
+    expect(db.update).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /USE SCHEDULED/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
+    await waitFor(() => expect(onAir()).toBe('Goa Classics 1998'));
+    openEditor();
+    expect(screen.queryByRole('button', { name: /USE SCHEDULED/ })).toBeNull();
+  });
+
+  it('follows a title changed elsewhere, but not the previous show left in the row at GO LIVE', async () => {
+    const view = await goLive(makeDb(saved));
+    vi.mocked(useStation).mockReturnValue(row('live', 'Last Week'));
+    view.rerender();
+    expect(onAir()).toBe('Disco Noizz');
+    vi.mocked(useStation).mockReturnValue(row('live', 'Changed By Hand'));
+    view.rerender();
+    await waitFor(() => expect(onAir()).toBe('Changed By Hand'));
+    await dropAndReconnect();
+    expect(lastTitle()).toBe('Changed By Hand');
+  });
+
+  it('says listeners see the title when no file is playing, unless track names are OFF', async () => {
+    await goLive(makeDb(saved));
+    const note = 'No file playing.';
+    fireEvent.click(screen.getByRole('button', { name: 'ALWAYS' }));
+    expect(screen.getByText(note).parentElement).toHaveTextContent('Listeners see: Disco Noizz');
+    fireEvent.click(screen.getByRole('button', { name: 'OFF' }));
+    expect(screen.queryByText(note)).toBeNull();
+  });
+});

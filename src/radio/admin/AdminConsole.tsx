@@ -65,6 +65,12 @@ export default function AdminConsole({ supabase, authToken }: Props) {
     void markAired(show.id);
   }, [broadcastStatus, shows, markAired, getNow]);
 
+  // A show whose title the host puts on air mid-broadcast has started too.
+  const handleTitleSaved = useCallback((title: string) => {
+    const show = showToMarkAired(shows.filter((s) => s.title === title), getNow());
+    if (show) void markAired(show.id);
+  }, [shows, markAired, getNow]);
+
   const suggestion = suggestTitle(shows, getNow());
   const suggestedTitleText = suggestion?.title ?? null;
   const suggestedWhen = suggestion
@@ -154,6 +160,7 @@ export default function AdminConsole({ supabase, authToken }: Props) {
           listenerCount={listenerCount}
           onStatusChange={setBroadcastStatus}
           suggestedTitle={suggestedTitle}
+          onTitleSaved={handleTitleSaved}
           headerSlots={headerSlots}
         />
       </div>

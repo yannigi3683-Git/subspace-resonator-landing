@@ -305,6 +305,8 @@ create policy room_presence_write on realtime.messages for insert to authenticat
 grant select on station, scheduled_shows, chat_messages to anon, authenticated;
 -- The host console writes the schedule from the browser (RLS: admin with 2FA only).
 grant insert, update, delete on scheduled_shows to authenticated;
+-- The host console edits live_title on air; RLS station_write (admin + aal2) decides who may.
+grant update on station to authenticated;
 -- Listeners POST from the browser (useChat.ts) on an anonymous sign-in, which carries the
 -- `authenticated` role; `anon` only ever reads. Without this grant the chat_insert policy is
 -- moot: on a fresh project chat is readable and nobody can send, host included. A policy and

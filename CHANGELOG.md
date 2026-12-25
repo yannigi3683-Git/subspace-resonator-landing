@@ -6,6 +6,17 @@ lives in `CLAUDE.md`, the specs under `docs/superpowers/specs/` and the git hist
 This file was created on 2026-12-11. Releases before it are summarised from `CLAUDE.md`, one line
 each; the exact commits are in git.
 
+## Released 2026-12-25 (`feat/live-title-edit`, live on subspaceresonator.com)
+
+### Change the show title while on air
+- **EDIT** next to TITLE in the bottom bar (on a phone, under OFF / ALWAYS / PEEK). Listeners see the new title
+  without a restart: same sound, same chat. USE SCHEDULED fills in the scheduled show's name; SAVE sends it.
+- The new title survives a lost connection, and the bar always shows the title listeners get.
+- With no file playing the console says so and shows what listeners see instead of a track name.
+- Taking a scheduled show's title marks it as aired, so guests do not see it announced again after END.
+- Why: on 2026-12-24 a new show was scheduled mid-broadcast and listeners kept seeing the old name.
+- Tests: 77 files, 839 passing.
+
 ## Released 2026-12-12 (`feat/fade-zero-gapless`, live on subspaceresonator.com)
 
 ### FADE can be 0 for premixed compilations

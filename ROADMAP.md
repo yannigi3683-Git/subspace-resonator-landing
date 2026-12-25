@@ -1,7 +1,15 @@
 # Roadmap
 
 What is next, in recommended order, with the reasoning. What already shipped is in
-[CHANGELOG.md](CHANGELOG.md). Last updated 2026-12-11 (the file was created that day).
+[CHANGELOG.md](CHANGELOG.md). Last updated 2026-12-25.
+
+## 0. Title edit while live: watch it on the next show
+
+Released 2026-12-25 on the owner's "merge". The station log shows no test broadcast before it, so the next show is its
+first use on air: change the title once, check a guest phone, and try the editor with the phone keyboard open. Follow-ups:
+
+- `feat/radio-schedule-runner` changes the same panel (`GoLivePanel.tsx`): merge master into it after this ships.
+- Host guide PDF: add the EDIT step. Deferred because the runner branch already rewrites that guide; do it there.
 
 ## 1. Watch the first real show on the new console
 

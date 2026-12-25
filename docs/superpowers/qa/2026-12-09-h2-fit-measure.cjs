@@ -143,6 +143,7 @@ const report = (ok, size, check, value) => { if (!ok) failed++; console.log(`${o
       if (c === 'phoneReach' && live) {
         const where = async () => p.evaluate(() => { const vh = innerHeight; const f = (sel) => { const e = [...document.querySelectorAll(sel)].find((x) => x.getBoundingClientRect().height > 0); if (!e) return 'missing'; const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= vh ? 'in' : `out(${Math.round(r.top)})`; }; return { pause: f('[aria-label="Play or pause the deck"]'), next: f('[aria-label="Skip to next track"]'), vol: f('[aria-label="File volume down"]'), end: f('[data-testid="end-btn"]') }; });
         const top = await where();
+        await p.getByRole('button', { name: 'EXPAND' }).click(); // the phone deck window (D11) hides row 40 until then
         await p.locator('ul[aria-label=Playlist] li').nth(39).scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
         const deep = await where();
         await p.screenshot({ path: `${out}/${mode}-${size}-row40.png` });
